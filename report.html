@@ -20,7 +20,7 @@ h1 b{font:normal .69em var(--mono);margin-left:.38em}
 h2{font-size:24px;letter-spacing:-.03em;line-height:1.2}
 p,.hint,footer,td:last-child{color:var(--muted);font-size:14px}
 .user{text-align:right;line-height:1.55;overflow-wrap:anywhere}
-#telegram{display:block;font-size:.9em;flex-basis:100%}
+#community{font-size:13px;color:var(--muted);flex-basis:100%}
 .user a{font-weight:700;text-decoration:none}
 .actions{display:flex;align-items:center;gap:12px}
 nav{gap:0;border:1px solid var(--muted)}
@@ -80,7 +80,7 @@ header{align-items:start;flex-direction:column;gap:9px;padding-bottom:17px}
 h1{font-size:clamp(25px,8.4vw,42px)}
 .user{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;font-size:14px}
 .user p{font-size:12px}
-#telegram{text-align:left}
+#community{text-align:left}
 .actions{margin-top:4px;justify-content:space-between;width:100%}
 .hero{padding-top:18px}
 .label{font-size:clamp(10px,2.65vw,13px);letter-spacing:.01em}
@@ -103,7 +103,10 @@ td,th{padding:8px 3px;overflow-wrap:anywhere}
 <main>
 <header>
   <h1>Kaggle <em>Wrapped</em><b id="year"></b></h1>
-  <div class="user"><a id="telegram" hidden></a><a id="user"></a><p id="period"></p></div>
+  <div class="user">
+    <div id="community"><span id="community-label"></span> · <a href="https://t.me/pseudolabeling" rel="noreferrer">t.me/pseudolabeling</a></div>
+    <a id="user"></a><p id="period"></p>
+  </div>
   <div class="actions">
     <nav id="language" aria-label="Language">
       <button id="en" lang="en" aria-label="English">EN</button>
@@ -187,13 +190,6 @@ function label(el,x,y,text,size=12) {
 }
 put('year',year);
 document.title = 'Kaggle Wrapped ' + year + ' · @' + d.username;
-const telegram = typeof d.telegram === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(d.telegram)
-  ? 't.me/'+d.telegram : '';
-if (telegram) {
-  put('telegram',telegram);
-  $('telegram').href = 'https://'+telegram;
-  $('telegram').hidden = false;
-}
 put('user','@'+d.username);
 $('user').href = 'https://www.kaggle.com/'+encodeURIComponent(d.username);
 const colors=['#beb8a8','#888374','#555248','#393831','#201f1b'];
@@ -215,6 +211,7 @@ function render(lang) {
   document.documentElement.lang=lang;
   for(const code of ['en','ru']) $(code).setAttribute('aria-pressed', String(lang===code));
   for(const id of ['notice','best-text','medals','table']) $(id).replaceChildren();
+  put('community-label',t('Сообщество','Community'));
   $('language').setAttribute('aria-label',t('Язык','Language'));
   $('chart').setAttribute('aria-label',t('Место в мировом рейтинге по датам. Выше — лучше.','Global rank over time. Higher is better.'));
   $('calendar').setAttribute('aria-label',t('Число сабмитов по дням','Daily submission counts'));

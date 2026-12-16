@@ -169,7 +169,10 @@ class WrappedTests(unittest.TestCase):
                   "title": "</script><script>bad()</script>"}
         with tempfile.TemporaryDirectory() as directory:
             html, data = wrapped.write_report(report, Path(directory))
-            self.assertNotIn(report["title"], html.read_text(encoding="utf-8"))
+            markup = html.read_text(encoding="utf-8")
+            self.assertNotIn(report["title"], markup)
+            self.assertIn('href="https://t.me/pseudolabeling"', markup)
+            self.assertLess(markup.index('id="community"'), markup.index('id="user"'))
             self.assertEqual(json.loads(data.read_text(encoding="utf-8")), report)
 
     def test_standalone_file_offline_has_the_same_templates_and_no_local_imports(self):
@@ -197,18 +200,6 @@ class WrappedTests(unittest.TestCase):
             _, summary = wrapped.write_report(data, Path(directory))
             with self.assertRaises(ValueError):
                 wrapped.read_report(summary, 2020)
-
-    def test_telegram_handle_offline(self):
-        data = wrapped.summarize("sample", "2020-01-01", "2020-12-31", {}, [], [], [], None, None, [])
-        with tempfile.TemporaryDirectory() as directory:
-            _, snapshot = wrapped.write_report(data, Path(directory))
-            command = [sys.executable, wrapped.__file__, "--from-json", str(snapshot), "--out", directory]
-            for args, expected in [([], None), (["--telegram", "@sample_name"], "sample_name"),
-                                   ([], "sample_name"), (["--telegram", ""], None)]:
-                subprocess.run(command + args, check=True, capture_output=True)
-                self.assertEqual(json.loads(snapshot.read_text(encoding="utf-8")).get("telegram"), expected)
-            result = subprocess.run(command + ["--telegram", "https://example.com"], capture_output=True)
-            self.assertEqual(result.returncode, 2)
 
     def test_png_export_is_optional_when_no_browser_is_installed(self):
         with patch("kaggle_wrapped.shutil.which", return_value=None):

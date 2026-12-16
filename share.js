@@ -113,8 +113,8 @@
     text('Kaggle',57,101,61,197,'bold');
     text('Wrapped',268,101,62,241,'italic',ink,'left','Georgia, serif');
     text(year,527,100,42,121,'normal',ink,'left',mono);
-    if (telegram) text(telegram,1020,67,25,350,'normal',muted,'right');
-    text('@'+d.username,1020,telegram ? 108 : 98,32,350,'bold',ink,'right');
+    text(document.getElementById('community').textContent,1020,65,21,385,'normal',muted,'right');
+    text('@'+d.username,1020,108,32,350,'bold',ink,'right');
     box(60,139,960,2);
     const {peak,first,last,series} = d.ranking;
     label(t('Пик мирового рейтинга','Peak global rank'),62,245,430);

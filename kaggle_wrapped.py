@@ -474,20 +474,11 @@ def export_png(html: Path) -> Path | None:
         return None
 
 
-def telegram_handle(value: str) -> str:
-    handle = value.removeprefix("@")
-    if handle and not re.fullmatch(r"[A-Za-z0-9_]{1,32}", handle):
-        raise argparse.ArgumentTypeError("Use a Telegram handle, not a URL.")
-    return handle
-
-
 def main():
     parser = argparse.ArgumentParser(description="Год в Kaggle Competitions, даты в UTC.")
     today = datetime.now(timezone.utc).date()
     parser.add_argument("--year", type=int, help="год, по умолчанию текущий или из JSON")
     parser.add_argument("--lang", choices=("ru", "en"), help="язык HTML и PNG")
-    parser.add_argument("--telegram", type=telegram_handle, metavar="HANDLE",
-                        help="показать t.me/HANDLE над ником Kaggle (пустая строка убирает ссылку)")
     parser.add_argument("--png", action="store_true", help="также сохранить карточку через установленный Chrome")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--user", help="публичный профиль, без чтения ключей и личной истории сабмитов")
@@ -516,11 +507,6 @@ def main():
                     visited.update(visit_days(path, year))
                 visits = sum(day <= today.isoformat() for day in visited)
             data = collect(username, auth, year, visits, args.lang or "ru")
-        if args.telegram is not None:
-            if args.telegram:
-                data["telegram"] = args.telegram
-            else:
-                data.pop("telegram", None)
         print_report(data)
         html, summary = write_report(data, args.out.expanduser())
         for path in (html, summary):
