@@ -107,3 +107,7 @@ From the source directory, run the offline tests and build the standalone script
 python3 -m unittest -v
 python3 build_single.py
 ```
+
+---
+
+<sub>Thanks to <a href="https://github.com/I8dNLo">@I8dNLo</a> for the deadline markers and current rank percentage in <a href="https://github.com/HalcyonForest/kaggle-wrapped/pull/1">PR #1</a>.</sub>
