@@ -1,4 +1,4 @@
-# Kaggle Wrapped
+# ![Kaggle Wrapped](assets/kaggle-wrapped.png)
 
 Turn your year in Kaggle Competitions into a **1080 × 1350 PNG card** and an **interactive HTML report** with a rank chart, submission calendar, and competition results. All you need for a public report is your Kaggle username.
 
@@ -42,7 +42,7 @@ python3 kaggle_wrapped.py --year 2026 --lang en --png
 python3 kaggle_wrapped.py --from-json reports/YOUR_HANDLE-2026-public.json --lang en --png
 ```
 
-Open the HTML file in `reports/` to explore your results offline. The same folder contains the JSON data. Public reports have a `-public` suffix. Running the same command again updates the files. Use `--out` to choose another folder.
+Open the HTML file in `reports/` to explore your results offline. The green square marks your best recorded rank. Each square in the calendar represents one day. Larger, darker squares indicate more submissions. The same folder contains the JSON data. Public reports have a `-public` suffix. Running the same command again updates the files. Use `--out` to choose another folder.
 
 The `--png` flag uses an installed Chrome or Chromium browser to save the card. If automatic export is unavailable, open the HTML report and click **Download PNG**. The card counts all attempts. The successful submissions filter applies only to the interactive report.
 

@@ -5,97 +5,94 @@
 <meta name="referrer" content="no-referrer">
 <title>Kaggle Wrapped</title>
 <style>
-:root{color-scheme:dark;--bg:#10131b;--panel:#1a1f2b;--white:#f6f7f5;--muted:#b0b8c8;--line:#343c4b;--blue:#64ceff;--lime:#c3fa69}
+:root{color-scheme:light;--paper:#f7f3e8;--ink:#201f1b;--muted:#615d52;--rule:#d8d0be;--moss:#536d27;--mono:Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--white);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:1120px;margin:auto;padding:36px 42px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;margin:auto;padding:42px 5%}
 a{color:inherit;text-underline-offset:4px}
-a:hover{color:var(--blue)}
+a:hover{color:var(--moss)}
 header,.row,nav,.between{display:flex;align-items:center;justify-content:space-between;gap:16px}
-header{padding-bottom:24px}
+header{padding-bottom:24px;border-bottom:2px solid}
 h1,h2,h3,p{margin:0}
-h1{font-size:clamp(26px,4vw,48px);line-height:1.04;font-weight:760;letter-spacing:-.045em}
-h1 span{color:var(--blue)}
-h1 b{font-weight:500;margin-left:.22em;color:var(--muted)}
-h2{font-size:22px;letter-spacing:-.035em;line-height:1.2}
+h1{font-size:clamp(27px,3.7vw,44px);line-height:1.12;letter-spacing:-.045em}
+h1 em{font:italic 1.02em Georgia,serif}
+h1 b{font:normal .69em var(--mono);margin-left:.38em}
+h2{font-size:24px;letter-spacing:-.03em;line-height:1.2}
 p,.hint,footer,td:last-child{color:var(--muted);font-size:14px}
-.user{text-align:right;line-height:1.6}
-.user a{font-weight:650;text-decoration:none}
-.actions{display:flex;align-items:center;gap:10px}
-.actions nav,#download-png{border:1px solid var(--line)}
-.actions nav{padding:3px}
-.actions nav button{padding:4px 9px}
-#download-png{color:var(--white)}
-#download-png:hover{border-color:var(--blue)}
-section{margin-top:16px}
-.hero{display:grid;grid-template-columns:31% 1fr;background:var(--panel);border-radius:26px;overflow:hidden}
-.peak{background:var(--lime);color:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:28px 30px}
-.label{font-size:12px;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
-.peak strong{display:block;line-height:1;font-size:clamp(56px,9.5vw,106px);letter-spacing:-.055em;margin:12px 0 18px -4px}
-.peak p{color:inherit;font-size:15px;font-weight:550}
-.trend{min-width:0;padding:22px 30px}
-.trend h2{font-size:27px;margin:2px 0 6px;font-weight:650}
-.trend .label{color:var(--blue)}
+.user{text-align:right;line-height:1.55;overflow-wrap:anywhere}
+.user a{font-weight:700;text-decoration:none}
+.actions{display:flex;align-items:center;gap:12px}
+nav{gap:0;border:1px solid var(--muted)}
+button{font:600 13px/1.3 Arial,sans-serif;color:var(--ink);border:0;background:none;padding:9px 13px;cursor:pointer;white-space:nowrap}
+button[aria-pressed=true],#download-png{color:var(--paper);background:var(--ink)}
+#download-png{border:1px solid var(--ink)}
+button:hover,#download-png:hover{color:var(--paper);background:var(--moss)}
+button:focus-visible,a:focus-visible,svg:focus-visible,summary:focus-visible{outline:2px solid var(--moss);outline-offset:3px}
+.hero{display:grid;grid-template-columns:45% 55%;align-items:center;padding-top:14px}
+#summit{width:100%;height:auto}
+.label{font:normal 14px/1.3 var(--mono);letter-spacing:.055em;text-transform:uppercase;color:var(--muted)}
+.peak strong{display:block;line-height:1;font-size:clamp(45px,14vw,155px);letter-spacing:-.025em;margin:10px 0 15px -.03em}
+.peak p{color:inherit;font-size:clamp(12px,2vw,21px)}
+.trend{grid-column:1/-1;min-width:0;padding:14px 0 23px}
+.trend h2{font-size:32px;margin:3px 0 10px;letter-spacing:-.025em}
 .trend svg{display:block;width:100%;height:auto;overflow:visible}
-#rank-note{font-size:13px;margin-top:7px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:14px 0 13px}
-.stat{padding-left:18px;border-left:1px solid var(--line)}
-.stat:first-child{padding-left:0;border:0}
-.stat strong{display:block;font-size:clamp(40px,5vw,56px);line-height:1.05;letter-spacing:-.065em}
-.stat h3{font-size:16px;margin:6px 0 3px;letter-spacing:-.02em}
-.stat p{font-size:13px}
-.box{background:var(--panel);border-radius:22px;padding:24px 28px}
-nav{gap:2px;background:var(--bg);padding:4px;border-radius:30px}
-button{font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--muted);border-radius:20px;padding:7px 14px;cursor:pointer;white-space:nowrap}
-button[aria-pressed=true]{color:var(--bg);background:var(--blue)}
-button:focus-visible,a:focus-visible,svg:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
-#calendar{display:block;width:100%;height:auto;margin:11px 0 8px}
-#calendar rect:hover{stroke:white;stroke-width:2}
+#rank-note,#calendar-note{font-size:14px;min-height:1.4em}
+#rank-note{margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:25px 0;border-top:2px solid}
+.stat strong{display:block;font-size:clamp(38px,5.6vw,64px);line-height:1.05;letter-spacing:-.05em}
+.stat h3{font-size:17px;margin:6px 0 3px;letter-spacing:-.02em}
+.stat p{font-size:14px}
+.box{padding:26px 0}
+#calendar-section{border-top:1px solid var(--rule)}
+#calendar{display:block;width:100%;height:auto;margin:16px 0 8px}
+#calendar rect:hover{stroke:var(--ink);stroke-width:1.5}
 .legend{display:flex;gap:6px;align-items:center}
-.legend i{display:block;width:12px;height:12px;border-radius:3px}
-#calendar-note{font-size:13px}
-.wins{display:grid;grid-template-columns:1fr 1.65fr;gap:16px}
-#best{display:flex;flex-direction:column;justify-content:space-between}
-#best .result{font-size:54px;font-weight:750;letter-spacing:-.06em;color:var(--blue);line-height:1.2;margin:14px 0}
+.legend i{display:block;width:12px;height:12px}
+.wins{display:grid;grid-template-columns:1fr 1.65fr;gap:34px;border-top:2px solid}
+#best .result{font-size:56px;font-weight:700;letter-spacing:-.05em;line-height:1.2;margin:14px 0}
 .result small{color:var(--muted);font-size:22px;letter-spacing:-.02em}
 #best a{font-size:18px;letter-spacing:-.02em;font-weight:600;display:block;margin-bottom:6px}
-.medal{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;margin-top:14px;font-size:14px}
+.medal{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;margin-top:14px;font-size:15px}
 .medal a{text-decoration:none}
-.medal strong{font-weight:550;white-space:nowrap}
+.medal strong{white-space:nowrap}
 .medal svg{width:21px}
-#medal-count{margin:5px 0 16px}
-details{border-top:1px solid var(--line);padding:20px 0 6px;margin-top:22px}
+#medal-count{margin:6px 0 16px;white-space:pre-wrap}
+details{border-top:1px solid var(--rule);padding:20px 0 6px}
 summary{cursor:pointer;font-weight:600}
 table{width:100%;text-align:right;font-size:14px;border-collapse:collapse;margin-top:15px}
-td,th{padding:10px 6px;border-bottom:1px solid var(--line)}
+td,th{padding:10px 6px;border-bottom:1px solid var(--rule)}
 td:first-child,th:first-child{text-align:left}
 th{font-weight:500;color:var(--muted)}
 td small{display:block;color:var(--muted);font-size:12px}
 #detail-note{margin-top:10px}
 footer{margin:28px 0 10px;line-height:1.6}
 footer p{margin-top:6px}
-#notice p{border-left:3px solid #f5b168;padding:3px 12px;margin:6px 0;color:#ffcd96}
+#notice p{border-left:3px solid var(--ink);padding:3px 12px;margin:14px 0 0}
 [hidden]{display:none!important}
-@media(max-width:910px){
+@media(max-width:940px){
 header{flex-wrap:wrap}
 .actions{flex-basis:100%}
 }
 @media(max-width:760px){
-main{padding:24px 16px}
-header{align-items:start;flex-direction:column;padding-bottom:4px;gap:6px}
+main{padding:24px 5%}
+header{align-items:start;flex-direction:column;gap:9px;padding-bottom:17px}
+h1{font-size:clamp(25px,8.4vw,42px)}
 .user{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;font-size:14px}
 .user p{font-size:12px}
-.actions{margin-top:6px}
-.hero,.wins{grid-template-columns:1fr}
-.peak,.trend,.box{padding:20px}
-.peak strong{font-size:69px;margin:6px 0}
-.peak p{font-size:14px}
+.actions{margin-top:4px;justify-content:space-between;width:100%}
+.hero{padding-top:18px}
+.label{font-size:clamp(10px,2.65vw,13px);letter-spacing:.01em}
+.peak strong{margin:6px 0}
+.peak p{font-size:clamp(10px,2.85vw,15px)}
 .stats{grid-template-columns:1fr 1fr;gap:22px 12px}
-.stat:nth-child(odd){padding-left:0;border:0}
 .stat h3{font-size:15px}
+.stat p,.trend p,#rank-note,#calendar-note{font-size:13px}
 .between{align-items:flex-start;flex-direction:column;gap:12px}
 .legend{display:none}
+.trend{padding-top:22px}
 .trend h2{font-size:24px}
+.wins{grid-template-columns:1fr;gap:0}
+#best{border-bottom:1px solid var(--rule)}
 table,td:last-child{font-size:12px}
 td,th{padding:8px 3px;overflow-wrap:anywhere}
 }
@@ -103,7 +100,7 @@ td,th{padding:8px 3px;overflow-wrap:anywhere}
 </style>
 <main>
 <header>
-  <h1><span>Kaggle</span> Wrapped<b id="year"></b></h1>
+  <h1>Kaggle <em>Wrapped</em><b id="year"></b></h1>
   <div class="user"><a id="user"></a><p id="period"></p></div>
   <div class="actions">
     <nav id="language" aria-label="Language">
@@ -116,6 +113,7 @@ td,th{padding:8px 3px;overflow-wrap:anywhere}
 <div id="notice"></div>
 <section class="hero">
   <div class="peak"><div class="label" id="peak-label"></div><strong id="peak"></strong><p id="peak-day"></p></div>
+  <canvas id="summit" width="1120" height="720" aria-hidden="true"></canvas>
   <div class="trend">
     <div class="row"><div class="label">Competitions</div><p id="rank-period"></p></div>
     <h2 id="rank"></h2>
@@ -183,13 +181,13 @@ function svg(el, tag, attrs, text) {
   return node;
 }
 function label(el,x,y,text,size=12) {
-  svg(el,'text',{x,y,'font-size':size,fill:'#b0b8c8'},text);
+  svg(el,'text',{x,y,'font-size':size,fill:'#615d52'},text);
 }
 put('year',year);
 document.title = 'Kaggle Wrapped ' + year + ' · @' + d.username;
 put('user','@'+d.username);
 $('user').href = 'https://www.kaggle.com/'+encodeURIComponent(d.username);
-const colors=['#343c4b','#2a6388','#358fbd','#64ceff','#bcf0ff'];
+const colors=['#beb8a8','#888374','#555248','#393831','#201f1b'];
 colors.forEach(color=>{append($('legend'),'i','').style.background=color});
 $('legend').append('5+');
 $('toggle').hidden=!own;
@@ -242,7 +240,8 @@ function render(lang) {
     'The chart uses available dates from the Competitions ranking history. Finishes and medals use the competition deadline year. Team finishes count even without a personal submission.'));
   put('peak', r.peak ? '#'+r.peak.rank : '—');
   put('peak-day', r.peak ? full(r.peak.day)+' · Competitions' : missing);
-  if (r.peak) $('peak').style.fontSize = 'clamp(46px,' + (36/(String(r.peak.rank).length+1)) + 'vw,'+Math.floor(410/(String(r.peak.rank).length+1))+'px)';
+  const digits = Math.max(4, String(r.peak?.rank || 0).length+1);
+  $('peak').style.fontSize = 'min('+65/digits+'vw,'+625/digits+'px)';
   const current = r.current && r.current !== r.last?.rank ? t('В шапке профиля сейчас #','Current profile rank #')+r.current+'.' : '';
   const delta = r.first && r.first.rank-r.last.rank;
   const noun = t({one:'место',few:'места',many:'мест',other:'мест'}[new Intl.PluralRules('ru').select(Math.abs(delta))],Math.abs(delta)===1?'place':'places');
@@ -265,8 +264,8 @@ function render(lang) {
   }
   function chart(){
     const el = $('chart'), points = r.series;
-    if (!points.length) return;
-    const width = Math.max(el.clientWidth,280), h = 144, x0 = 44, y0 = 13;
+    if (!points.length) { el.setAttribute('hidden',''); return; }
+    const width = Math.max(el.clientWidth,280), h = 144, x0 = 51, y0 = 13;
     el.replaceChildren();
     el.setAttribute('viewBox','0 0 '+width+' '+h);
     const lo = r.peak.rank, hi = Math.max(...points.map(p=>p.rank));
@@ -274,7 +273,7 @@ function render(lang) {
     const x = day => x0 + dayIndex(day)*(width-x0-7)/end;
     const y = rank => hi===lo ? 62 : y0+(rank-lo)*96/(hi-lo);
     for (const mark of new Set([lo,Math.round((lo+hi)/2),hi])) {
-      svg(el,'line',{x1:x0,x2:width,y1:y(mark),y2:y(mark),stroke:'#3c4659','stroke-dasharray':'3 4'});
+      svg(el,'line',{x1:x0,x2:width,y1:y(mark),y2:y(mark),stroke:'#c8c1ae','stroke-dasharray':'3 4'});
       label(el,0,y(mark)+4,mark,11);
     }
     const step = Math.max(1,Math.ceil((end/30)*46/(width-x0)));
@@ -282,9 +281,21 @@ function render(lang) {
       const pos = x(dayName((Date.UTC(year,m,1)-jan)/daily));
       if (pos<width-16) label(el,pos-3,h-7,months[m],11);
     }
-    svg(el,'polyline',{points:points.map(p=>x(p.day)+','+y(p.rank)).join(' '),fill:'none',stroke:'#64ceff','stroke-width':2.6,'stroke-linejoin':'round'});
-    for (const p of [r.first,r.last,r.peak]) svg(el,'circle',{cx:x(p.day),cy:y(p.rank),r:4.5,fill:p.day===r.peak.day?'#c3fa69':'#64ceff',stroke:'#1a1f2b','stroke-width':1.5});
-    const dot=svg(el,'circle',{r:5,fill:'white',visibility:'hidden'});
+    // A missing day breaks the stroke. Isolated observations still get a mark.
+    const path=points.map((p,i)=>{
+      const linked = i && dayIndex(p.day)-dayIndex(points[i-1].day)===1;
+      const next = points[i+1];
+      if(!linked && (!next || dayIndex(next.day)-dayIndex(p.day)>1))
+        svg(el,'rect',{x:x(p.day)-2,y:y(p.rank)-2,width:4,height:4,fill:'#201f1b'});
+      return (linked?'L':'M')+x(p.day)+' '+y(p.rank);
+    }).join(' ');
+    svg(el,'path',{d:path,fill:'none',stroke:'#201f1b','stroke-width':2.6,'stroke-linejoin':'round'});
+    for(const p of [r.first,r.last,r.peak]) {
+      const peak=p===r.peak, size=peak?12:6;
+      svg(el,'rect',{x:x(p.day)-size/2,y:y(p.rank)-size/2,width:size,height:size,
+        fill:peak?'#a4c94b':'#201f1b',stroke:'#201f1b','stroke-width':1.5});
+    }
+    const dot=svg(el,'circle',{r:5,fill:'#f7f3e8',stroke:'#201f1b','stroke-width':2,visibility:'hidden'});
     function show(i){
       const p=points[i];
       dot.setAttribute('cx',x(p.day)); dot.setAttribute('cy',y(p.rank)); dot.setAttribute('visibility','visible');
@@ -325,15 +336,19 @@ function render(lang) {
     for(let y=0;y<h;y+=156) {
       t(['пн','ср','пт'],['Mon','Wed','Fri']).forEach((text,i)=>label(el,0,y+35+i*34,text,11));
     }
-    const show=i=>put('calendar-note',full(dayName(i))+t(' · сабмитов ',' · submissions ')+(counts[dayName(i)]??0));
+    const show=i=>put('calendar-note',full(dayName(i))+t(' · сабмитов ',' · submissions ')+
+      (counts[dayName(i)]??(d.submissions_limited?'—':0)));
     let prev=-40;
     for(let i=0;i<=n;i++){
       const day=dayName(i), col=Math.floor((i+offset)/7), row=(i+offset)%7;
       const x=27+(col%cols)*17,y0=Math.floor(col/cols)*156,y=y0+24+row*17;
       if(day.endsWith('-01') && col-prev>=3) {label(el,x,y0+14,months[+day.slice(5,7)-1]);prev=col;}
       const count=counts[day]??0, level=count===0?0:count===1?1:count===2?2:count<5?3:4;
-      const cell=svg(el,'rect',{x,y,width:14,height:14,rx:3,fill:colors[level]});
-      if(count) svg(el,'circle',{cx:x+7,cy:y+7,r:level*0.7,fill:level>=3?'#17384a':'#dff4ff','pointer-events':'none'});
+      const size=[5,9,11,13,14][level], pad=(14-size)/2;
+      const cell=svg(el,'rect',{x,y,width:14,height:14,fill:'transparent'});
+      if(count || !d.submissions_limited)
+        svg(el,'path',{d:'M'+(x+pad)+' '+(y+pad)+'h'+size+'v'+size+'h-'+size+'Z',
+          fill:colors[level],'pointer-events':'none'});
       cell.onpointerenter=()=>show(i);
     }
     track(el,n,show,()=>put('calendar-note',note));
@@ -351,7 +366,7 @@ function render(lang) {
     append($('best-text'),'p',(teamOnly?t('Командный результат · ','Team finish · '):'')+full(best.deadline));
     if(teamOnly) append($('best-text'),'p',t('За этот период личных сабмитов не было.','No personal submissions in this period.'));
   } else put('best-text',t('Нет доступных результатов','No results available'));
-  const medals={GOLD:[t('Золото','Gold'),'#f6d777'],SILVER:[t('Серебро','Silver'),'#d7e3f5'],BRONZE:[t('Бронза','Bronze'),'#e69e71']};
+  const medals={GOLD:[t('Золото','Gold'),'#201f1b'],SILVER:[t('Серебро','Silver'),'#555248'],BRONZE:[t('Бронза','Bronze'),'#716e64']};
   put('medal-count', d.medals ? Object.entries(medals).map(([k,[label]])=>label+' '+d.medal_counts[k]).join('   ·   ') : missing);
   for(const item of d.medals||[]){
     const row=append($('medals'),'div',''), [name,color]=medals[item.medal];
@@ -359,8 +374,8 @@ function render(lang) {
     const icon=svg(row,'svg',{viewBox:'0 0 24 28',role:'img','aria-label':name});
     svg(icon,'title',{},name);
     svg(icon,'path',{d:'M3 1h6l5 10H8zM21 1h-6l-5 10h6z',fill:color,opacity:.7});
-    svg(icon,'circle',{cx:12,cy:17,r:9,fill:color});
-    svg(icon,'text',{x:12,y:20,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#171b23'},name[0]);
+    svg(icon,'path',{d:'M6 8h12v3h3v12h-3v3H6v-3H3V11h3Z',fill:color});
+    svg(icon,'text',{x:12,y:20,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#f7f3e8'},name[0]);
     link(row,item);
     append(row,'strong','#'+item.rank);
   }
