@@ -8,6 +8,7 @@ import base64
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from fractions import Fraction
 import gzip
 import http.client
 import json
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -54,13 +56,18 @@ def post(method: str, body: dict, auth: str = "") -> dict:
                 if response.headers.get("Content-Encoding") == "gzip":
                     raw = gzip.decompress(raw)
                 data = json.loads(raw)
-                if not isinstance(data, dict) or data.get("error") or data.get("code", 0) >= 400:
+                if not isinstance(data, dict):
                     raise KaggleError(f"{method} вернул ошибку.")
+                code = str(data.get("code", 0))
+                if code in {"429", "500", "502", "503", "504"} and attempt < 2:
+                    raise OSError("Transient Kaggle error")
+                if data.get("error") or code not in {"0", "200"}:
+                    raise KaggleError(f"{method} returned an error.")
                 return data
         except HTTPError as exc:
             if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise KaggleError(f"{method} · HTTP {exc.code}") from None
-        except (OSError, http.client.HTTPException, ValueError) as exc:
+        except (OSError, http.client.HTTPException, ValueError, EOFError, zlib.error) as exc:
             if attempt == 2:
                 raise KaggleError(f"{method} · {type(exc).__name__}") from None
         time.sleep(2 ** attempt)
@@ -102,6 +109,9 @@ def pages(method: str, body: dict, field: str, auth: str = ""):
     seen = set()
     while True:
         data = post(method, {**body, "pageToken": token}, auth)
+        if field == "documents" and field not in data and (
+                data.get("totalDocuments") or data.keys() - {"nextPageToken", "totalDocuments"}):
+            raise KaggleError(f"{method} returned an unexpected response.")
         yield from data.get(field, [])
         token = data.get("nextPageToken")
         if not token:
@@ -262,6 +272,20 @@ def personal_stats(auth: str, username: str, start: str, end: str, warnings: lis
     return dict(attempts=attempts, successful=successful, contests=contests, partial=bool(errors))
 
 
+def best_finish(finished: list[dict] | None) -> dict | None:
+    """Compare exact leaderboard fractions before rounding anything for display."""
+    eligible = [row for row in finished or []
+                if type(row.get("rank")) is int and type(row.get("teams")) is int
+                and 1 <= row["rank"] <= row["teams"]]
+    if not eligible:
+        return None
+    winner = min(eligible, key=lambda r: (Fraction(r["rank"], r["teams"]), -r["teams"],
+                                          r["deadline"], r["slug"]))
+    percent = 100 * winner["rank"] / winner["teams"]
+    label = f"{percent:.2f}%" if percent >= .01 else "<0.01%"
+    return {**winner, "top_percent": percent, "percent_label": label}
+
+
 def summarize(username, start, end, profile, history, activities, results, personal, visits, warnings):
     warnings_en = [msg if msg.replace("·", "").isascii() else
                    "Some Kaggle requests failed. The report may be incomplete." for msg in warnings]
@@ -270,8 +294,16 @@ def summarize(username, start, end, profile, history, activities, results, perso
         warnings.append(ru)
         warnings_en.append(en)
 
-    public_days, public_counts = activity_counts(activities or [], start, end)
-    ranks = ranking_series(history or [], start, end)
+    try:
+        public_days, public_counts = activity_counts(activities or [], start, end)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        activities = None
+        public_days, public_counts = set(), Counter()
+        warn("Не удалось прочитать календарь Kaggle.", "Could not read the Kaggle activity calendar.")
+    try:
+        ranks = ranking_series(history or [], start, end)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        ranks = ranking_series([], start, end)
     summary = next((s for s in profile.get("achievementSummaries", [])
                     if s.get("summaryType") == "USER_ACHIEVEMENT_TYPE_COMPETITIONS"), {})
     today = datetime.now(timezone.utc).date()
@@ -314,7 +346,7 @@ def summarize(username, start, end, profile, history, activities, results, perso
         "activity_dates": active, "activity_limited": limited, "submissions_limited": partial,
         "ranking": ranks,
         "finished": finished if results is not None else None,
-        "best_finish": finished[0] if finished else None,
+        "best_finish": best_finish(finished),
         "medals": medals if results is not None else None,
         "medal_counts": by_medal if results is not None else None,
         "entered_with_submissions": sum(r["count"] > 0 for r in contests) if own else None,
@@ -329,6 +361,9 @@ def summarize(username, start, end, profile, history, activities, results, perso
 
 
 def collect(username: str, auth: str, year: int, visits: int | None, language: str = "ru") -> dict:
+    if not auth:
+        username = re.sub(r"^https?://(?:www\.)?kaggle\.com/", "", username.strip(), flags=re.I)
+        username = username.rstrip("/").removeprefix("@")
     if not re.fullmatch(r"[A-Za-z0-9_-]+", username):
         raise ValueError("Укажи ник Kaggle без адреса сайта. Use your Kaggle username.")
     if not 2010 <= year <= datetime.now(timezone.utc).year:
@@ -356,8 +391,13 @@ def collect(username: str, auth: str, year: int, visits: int | None, language: s
             results = profile_results(uid)
         except KaggleError as exc:
             warnings.append(str(exc))
+        except (KeyError, ValueError, TypeError, AttributeError):
+            warnings.append("Unexpected Kaggle competition result format.")
     try:
-        activities = post("users.ProfileService/GetUserActivity", {"userName": username}).get("activities", [])
+        calendar = post("users.ProfileService/GetUserActivity", {"userName": username})
+        if calendar and not isinstance(calendar.get("activities"), list):
+            raise KaggleError("Unexpected Kaggle activity calendar format.")
+        activities = calendar.get("activities", [])
     except KaggleError as exc:
         warnings.append(str(exc))
     if auth:
@@ -394,7 +434,7 @@ def print_report(data: dict) -> None:
     if data["finished"] is not None:
         print("Завершено с местом в профиле", len(data["finished"]))
         if best := data["best_finish"]:
-            print(f"Лучший финиш #{best['rank']} из {best['teams']} · {best['title']}")
+            print(f"Лучший финиш · топ {best['percent_label']} · #{best['rank']} из {best['teams']} · {best['title']}")
         print("Медали по году дедлайна · " + " · ".join(
             f"{label} {data['medal_counts'][key]}" for key, label in MEDALS.items()))
         for item in data["medals"]:
@@ -410,8 +450,12 @@ def print_report(data: dict) -> None:
 
 
 def report_template() -> str:
-    template = (HERE / "report.html").read_text(encoding="utf-8")
-    return template.replace("/*__SHARE_SCRIPT__*/", (HERE / "share.js").read_text(encoding="utf-8"))
+    try:
+        template = (HERE / "report.html").read_text(encoding="utf-8")
+        return template.replace("/*__SHARE_SCRIPT__*/", (HERE / "share.js").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise KaggleError("Missing report.html or share.js. Download the standalone file from "
+                          "https://github.com/HalcyonForest/kaggle-wrapped/releases/latest/download/kaggle_wrapped.py") from None
 
 
 def read_report(path: Path, year: int | None) -> dict:
@@ -428,6 +472,8 @@ def read_report(path: Path, year: int | None) -> dict:
     dates.extend(c[k] for c in data["contests"] or [] for k in ("first_day", "last_day") if c.get(k))
     if any(not start <= date.fromisoformat(day) <= end for day in dates):
         raise ValueError("Даты в JSON выходят за границы отчёта. Dates outside the report period.")
+    # v1.0 and v1.1 snapshots cached the smallest absolute rank.
+    data["best_finish"] = best_finish(data["finished"])
     return data
 
 

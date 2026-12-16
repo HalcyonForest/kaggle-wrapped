@@ -359,13 +359,13 @@ function render(lang) {
   window.onresize=()=>{chart();calendar()};
   const best=d.best_finish;
   if(best){
-    put('best-rank','#'+best.rank);
-    if(best.teams) append($('best-rank'),'small',t(' из ',' of ')+best.teams);
+    put('best-rank',t('Топ '+best.percent_label.replace('.',','),'Top '+best.percent_label));
+    append($('best-text'),'p','#'+best.rank+t(' из ',' of ')+best.teams+t(' команд',' teams'));
     link($('best-text'),best);
     const teamOnly=own && d.contests.some(row=>row.slug===best.slug && !row.count && row.teammates);
     append($('best-text'),'p',(teamOnly?t('Командный результат · ','Team finish · '):'')+full(best.deadline));
     if(teamOnly) append($('best-text'),'p',t('За этот период личных сабмитов не было.','No personal submissions in this period.'));
-  } else put('best-text',t('Нет доступных результатов','No results available'));
+  } else put('best-text',t('Нет результатов с известным числом команд','No results with a known field size'));
   const medals={GOLD:[t('Золото','Gold'),'#201f1b'],SILVER:[t('Серебро','Silver'),'#555248'],BRONZE:[t('Бронза','Bronze'),'#716e64']};
   put('medal-count', d.medals ? Object.entries(medals).map(([k,[label]])=>label+' '+d.medal_counts[k]).join('   ·   ') : missing);
   for(const item of d.medals||[]){

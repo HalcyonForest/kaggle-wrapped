@@ -201,13 +201,15 @@
     const best=d.best_finish;
     const team=own && best && d.contests?.some(p=>p.slug===best.slug && !p.count && p.teammates);
     label(team?t('Лучший финиш команды','Best team finish'):t('Лучший финиш','Best finish'),60,1206,494);
-    text(best?'#'+best.rank+(best.teams?' / '+best.teams:''):'—',57,1264,55,480,'bold');
     if (best) {
+      const pct = ru ? best.percent_label.replace('.',',') : best.percent_label;
+      text(t('Топ ','Top ')+pct,58,1262,46,254,'bold');
+      text('#'+best.rank+' / '+best.teams,329,1261,32,239,'normal',muted);
       let title=best.title;
       g.font='26px '+sans;
       while(g.measureText(title+'…').width>510) title=title.slice(0,-1);
       text(title+(title===best.title?'':'…'),60,1299,26,510);
-    }
+    } else text('—',57,1264,55,480,'bold');
     const medals=[['GOLD',t('Золото','Gold')],['SILVER',t('Серебро','Silver')],['BRONZE',t('Бронза','Bronze')]];
     medals.forEach(([key,name],i)=>{
       const x=655+149*i;

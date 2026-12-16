@@ -1,0 +1,6 @@
+interface:
+  display_name: "Kaggle Wrapped"
+  short_description: "Create Sparse Signal cards from Kaggle results"
+  default_prompt: "Use $kaggle-wrapped to create my annual Kaggle report and share card."
+policy:
+  allow_implicit_invocation: true

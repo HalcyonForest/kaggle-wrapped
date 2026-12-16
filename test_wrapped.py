@@ -15,6 +15,73 @@ import build_single
 
 
 class WrappedTests(unittest.TestCase):
+    @patch("kaggle_wrapped.time.sleep")
+    @patch("kaggle_wrapped.build_opener")
+    def test_truncated_gzip_and_rate_limit_retry_then_recover(self, opener, sleep):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.headers.get.side_effect = ["gzip", None, None]
+        response.read.side_effect = [b"\x1f\x8b", b'{"code":"429"}', b'{"userId":42}']
+        self.assertEqual(wrapped.post("test", {}), {"userId": 42})
+        self.assertEqual(sleep.call_count, 2)
+        response.headers.get.side_effect = [None]
+        response.read.side_effect = [b'{"code":7,"message":"failure"}']
+        with self.assertRaises(wrapped.KaggleError):
+            wrapped.post("test", {})
+
+    @patch("kaggle_wrapped.post")
+    def test_optional_profile_failures_keep_valid_sections(self, post):
+        profile = {"userName": "me", "userId": 1}
+        day = {"date": "2020-01-01", "totalSubmissionsCount": 3}
+        post.side_effect = [profile, {"rankingPositions": [{}]}, {"documents": [{}]},
+                            {"activities": [day]}]
+        data = wrapped.collect("https://www.kaggle.com/me/", "", 2020, None)
+        self.assertEqual(data["username"], "me")
+        self.assertEqual(data["total"], 3)
+        self.assertIsNone(data["medal_counts"])
+        self.assertIsNone(data["ranking"]["peak"])
+        rank = {"achievementTime": "2020-04-01", "competitionsRanking": 5}
+        post.side_effect = [profile, {"rankingPositions": [rank]}, {"unexpected": 1}, {"changed": True}]
+        data = wrapped.collect("@me", "", 2020, None)
+        self.assertEqual(data["ranking"]["peak"]["rank"], 5)
+        self.assertIsNone(data["finished"])
+        self.assertIsNone(data["total"])
+        self.assertTrue(data["activity_limited"])
+
+    def test_best_finish_is_minimum_percentage_even_in_an_old_snapshot(self):
+        small = dict(rank=17, teams=20, deadline="2020-01-03", slug="small", medal=None)
+        large = dict(rank=19, teams=6299, deadline="2020-01-04", slug="large", medal="GOLD")
+        other = dict(rank=1, teams=9999, deadline="2021-01-01", slug="later", medal="GOLD")
+        report = wrapped.summarize("me", "2020-01-01", "2020-12-31", {}, [], [],
+                                   [small, other, large], None, None, [])
+        winner = report["best_finish"]
+        self.assertEqual(winner["slug"], "large")
+        self.assertEqual(winner["percent_label"], "0.30%")
+        self.assertAlmostEqual(winner["top_percent"], 100 * 19 / 6299)
+        self.assertEqual(len(report["finished"]), 2)
+        report["best_finish"] = small
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "old.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            self.assertEqual(wrapped.read_report(path, 2020)["best_finish"], winner)
+
+    def test_percentage_uses_exact_fractions_and_valid_field_sizes(self):
+        def row(rank, teams):
+            return dict(rank=rank, teams=teams, deadline="2020-01-01", slug="test")
+
+        def winner(rows):
+            result = wrapped.best_finish(rows)
+            assert result is not None
+            return result
+
+        invalid = [row(0, 100), row(1, None), row(1, 0), row(31, 30)]
+        self.assertIsNone(wrapped.best_finish(invalid))
+        self.assertIsNone(wrapped.best_finish(None))
+        self.assertEqual(winner(invalid + [row(1, 23), row(60, 1899)])["rank"], 60)
+        self.assertEqual(winner([row(1, 100), row(2, 200)])["rank"], 2)
+        # Both display 0.30%, but the smaller field wins on the unrounded ratio.
+        self.assertEqual(winner([row(3, 1000), row(19, 6299)])["rank"], 3)
+        self.assertEqual(winner([row(1, 20000)])["percent_label"], "<0.01%")
+
     @patch("kaggle_wrapped.post")
     def test_both_utc_midnights_and_timezone_offsets(self, post):
         stamps = [
@@ -134,8 +201,8 @@ class WrappedTests(unittest.TestCase):
                         {"date": "2026-02-02", "totalSubmissionsCount": 3},
                         {"date": "2026-01-02", "totalSubmissionsCount": 0}]
         results = [
-            dict(slug="team-only", deadline="2026-01-09", rank=1, medal=None),
-            dict(slug="mine", deadline="2026-01-03", rank=4, medal="SILVER"),
+            dict(slug="team-only", deadline="2026-01-09", rank=1, teams=500, medal=None),
+            dict(slug="mine", deadline="2026-01-03", rank=4, teams=100, medal="SILVER"),
             dict(slug="last", deadline="2025-12-31", rank=3, medal="GOLD"),
             dict(slug="open", deadline="2027-01-20", rank=1, medal=None),
         ]
