@@ -56,7 +56,7 @@ python3 kaggle_wrapped.py --year 2026 --lang en --png
 python3 kaggle_wrapped.py --from-json reports/YOUR_HANDLE-2026-public.json --lang en --png
 ```
 
-Open the HTML file in `reports/` to explore your results offline. The green square marks your best recorded rank. Each square in the calendar represents one day. Larger, darker squares indicate more submissions.
+Open the HTML file in `reports/` to explore your results offline. The green square marks your best recorded rank. Vertical lines mark UTC deadlines for ranked finishes. Hover over a line or use the arrow keys on the chart to see all results for that date. Each square in the calendar represents one day. Larger, darker squares indicate more submissions.
 
 The same folder contains the JSON data. Public reports have a `-public` suffix. Running the same command again updates the files. Use `--out` to choose another folder.
 
@@ -69,7 +69,7 @@ All dates use UTC. The report covers January 1 through December 31 of the select
 | Metric | How it is calculated |
 | --- | --- |
 | Active days | Distinct days with activity on the profile calendar or personal submissions. The public calendar covers roughly the past year, so older reports may be incomplete. |
-| Global rank | First, last, and best recorded Competitions ranks within the period, each with its date. Lower numbers are better. The current profile rank appears separately when it differs from the latest dated rank. |
+| Global rank | First, last, and best recorded Competitions ranks within the period, each with its date. Lower numbers are better. For a report ending today, the profile rank and pool size give the current Top percentage (100 × rank / pool size). This percentage applies only to the current rank. If the pool size is unavailable, the profile rank appears separately when it differs from the latest dated rank. |
 | Best finish | Lowest **rank ÷ number of teams × 100** across ranked finishes in the report period. For example, 19th of 6,299 (top 0.30%) beats 17th of 20 (top 85%). We compare exact fractions, break ties in favor of the larger field, and skip missing or invalid field sizes. A team finish can count without a personal submission. |
 | Medals | Medals shown on the profile, grouped by competition deadline. A medal may be awarded in a later year. |
 | Competitions entered | Competitions with at least one personal submission during the period, including ongoing contests. This count requires local authentication. Public reports show ranked finishes instead. |

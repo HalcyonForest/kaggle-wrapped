@@ -280,7 +280,7 @@ def best_finish(finished: list[dict] | None) -> dict | None:
     if not eligible:
         return None
     winner = min(eligible, key=lambda r: (Fraction(r["rank"], r["teams"]), -r["teams"],
-                                          r["deadline"], r["slug"]))
+                                          r["deadline"], r.get("slug", "")))
     percent = 100 * winner["rank"] / winner["teams"]
     label = f"{percent:.2f}%" if percent >= .01 else "<0.01%"
     return {**winner, "top_percent": percent, "percent_label": label}
@@ -308,6 +308,10 @@ def summarize(username, start, end, profile, history, activities, results, perso
                     if s.get("summaryType") == "USER_ACHIEVEMENT_TYPE_COMPETITIONS"), {})
     today = datetime.now(timezone.utc).date()
     ranks["current"] = summary.get("rankCurrent") if end == today.isoformat() else None
+    total = summary.get("rankOutOf")
+    if type(ranks["current"]) is int and type(total) is int and 0 < ranks["current"] <= total:
+        ranks["out_of"] = total
+        ranks["top_percent"] = 100 * ranks["current"] / total
     finished = sorted((r for r in results or [] if start <= r["deadline"] <= end and r["rank"]),
                       key=lambda r: (r["rank"], r["deadline"]))
     medals = [row for row in finished if row["medal"]]
@@ -426,7 +430,11 @@ def print_report(data: dict) -> None:
     ranks = data["ranking"]
     print("Мировой рейтинг Competitions", rank(ranks["first"]), "→", rank(ranks["last"]))
     print("Лучшее место в рейтинге", rank(ranks["peak"]))
-    if ranks["current"] and (not ranks["last"] or ranks["current"] != ranks["last"]["rank"]):
+    if ranks.get("top_percent"):
+        pct = ranks["top_percent"]
+        top = "<0.01" if pct < 0.01 else f"{pct:.2f}"
+        print(f"Текущее место в профиле #{ranks['current']} из {ranks['out_of']} · Топ {top}%")
+    elif ranks["current"] and (not ranks["last"] or ranks["current"] != ranks["last"]["rank"]):
         print(f"Текущее место в шапке профиля #{ranks['current']}")
     if data["entered_with_submissions"] is not None:
         print("Соревнований с личными сабмитами", data["entered_with_submissions"])

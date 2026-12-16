@@ -37,6 +37,7 @@ button:focus-visible,a:focus-visible,svg:focus-visible,summary:focus-visible{out
 .trend h2{font-size:32px;margin:3px 0 10px;letter-spacing:-.025em}
 .trend svg{display:block;width:100%;height:auto;overflow:visible}
 #rank-note,#calendar-note{font-size:14px;min-height:1.4em}
+#deadline-key{color:var(--muted);font-size:14px}
 #rank-note{margin-top:6px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:25px 0;border-top:2px solid}
 .stat strong{display:block;font-size:clamp(38px,5.6vw,64px);line-height:1.05;letter-spacing:-.05em}
@@ -118,6 +119,7 @@ td,th{padding:8px 3px;overflow-wrap:anywhere}
     <div class="row"><div class="label">Competitions</div><p id="rank-period"></p></div>
     <h2 id="rank"></h2>
     <svg id="chart" role="img" aria-label="Место в мировом рейтинге по датам. Выше — лучше." tabindex="0"></svg>
+    <p id="deadline-key"></p>
     <p id="rank-note"></p>
   </div>
 </section>
@@ -163,6 +165,19 @@ const dayIndex = day => Math.round((Date.parse(day)-jan)/daily);
 const dayName = i => new Date(jan + i*daily).toISOString().slice(0,10);
 const own = d.mode === 'account';
 const r = d.ranking;
+function profileRank(ru, showTotal=false) {
+  if (!r.top_percent) return '';
+  const pct = r.top_percent < 0.01 ? '<0.01' : r.top_percent.toFixed(2);
+  const total = showTotal ? (ru ? ' из ' : ' of ') + r.out_of.toLocaleString(ru ? 'ru' : 'en') : '';
+  return (ru ? 'Сейчас #' : 'Current #') + r.current + total +
+    (ru ? ' · Топ ' + pct.replace('.', ',') : ' · Top ' + pct) + '%';
+}
+// One marker per UTC date, shared by the interactive chart and the PNG.
+const deadlines = new Map();
+for (const c of d.finished || []) {
+  if (!deadlines.has(c.deadline)) deadlines.set(c.deadline, []);
+  deadlines.get(c.deadline).push(c.title+' (#'+c.rank+')');
+}
 function append(el, tag, text) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -242,7 +257,8 @@ function render(lang) {
   put('peak-day', r.peak ? full(r.peak.day)+' · Competitions' : missing);
   const digits = Math.max(4, String(r.peak?.rank || 0).length+1);
   $('peak').style.fontSize = 'min('+65/digits+'vw,'+625/digits+'px)';
-  const current = r.current && r.current !== r.last?.rank ? t('В шапке профиля сейчас #','Current profile rank #')+r.current+'.' : '';
+  const current = r.top_percent ? profileRank(ru,true) :
+    r.current && r.current !== r.last?.rank ? t('В шапке профиля сейчас #','Current profile rank #')+r.current+'.' : '';
   const delta = r.first && r.first.rank-r.last.rank;
   const noun = t({one:'место',few:'места',many:'мест',other:'мест'}[new Intl.PluralRules('ru').select(Math.abs(delta))],Math.abs(delta)===1?'place':'places');
   const rankNote = (delta ? (delta>0 ? t('Подъём на ','Up ') : t('Снижение на ','Down '))+Math.abs(delta)+' '+noun+t(' за период. ','. ') : '') + current;
@@ -281,6 +297,10 @@ function render(lang) {
       const pos = x(dayName((Date.UTC(year,m,1)-jan)/daily));
       if (pos<width-16) label(el,pos-3,h-7,months[m],11);
     }
+    put('deadline-key',deadlines.size ? t('┃ Дедлайны соревнований · наведите на линию','┃ Competition deadlines · Hover over a line for results') : '');
+    for(const day of deadlines.keys()){
+      svg(el,'line',{class:'deadline',x1:x(day),x2:x(day),y1:4,y2:118,stroke:'#8a7d65','stroke-width':1.3});
+    }
     // A missing day breaks the stroke. Isolated observations still get a mark.
     const path=points.map((p,i)=>{
       const linked = i && dayIndex(p.day)-dayIndex(points[i-1].day)===1;
@@ -296,18 +316,27 @@ function render(lang) {
         fill:peak?'#a4c94b':'#201f1b',stroke:'#201f1b','stroke-width':1.5});
     }
     const dot=svg(el,'circle',{r:5,fill:'#f7f3e8',stroke:'#201f1b','stroke-width':2,visibility:'hidden'});
+    // A deadline can fall in a gap in the ranking history.
+    const ranks = new Map(points.map(p=>[p.day,p.rank]));
+    const days = [...new Set([...ranks.keys(), ...deadlines.keys()])].sort();
     function show(i){
-      const p=points[i];
-      dot.setAttribute('cx',x(p.day)); dot.setAttribute('cy',y(p.rank)); dot.setAttribute('visibility','visible');
-      put('rank-note',full(p.day)+' · #'+p.rank+t(' в мире',' worldwide'));
+      const day=days[i], rank=ranks.get(day);
+      dot.setAttribute('visibility',rank ? 'visible' : 'hidden');
+      if(rank){
+        dot.setAttribute('cx',x(day));
+        dot.setAttribute('cy',y(rank));
+      }
+      const note = [full(day)];
+      if(rank) note.push('#'+rank+t(' в мире',' worldwide'));
+      put('rank-note',note.concat(deadlines.get(day)||[]).join(' · '));
     }
     el.onpointermove=e=>{
       const mouse=e.clientX-el.getBoundingClientRect().left;
       let i=0;
-      while(i+1<points.length && mouse>(x(points[i].day)+x(points[i+1].day))/2) i++;
+      while(i+1<days.length && mouse>(x(days[i])+x(days[i+1]))/2) i++;
       show(i);
     };
-    track(el,points.length-1,show,()=>{dot.setAttribute('visibility','hidden');put('rank-note',rankNote)});
+    track(el,days.length-1,show,()=>{dot.setAttribute('visibility','hidden');put('rank-note',rankNote)});
   }
   function calendar(){
     if (!d.streak) {
