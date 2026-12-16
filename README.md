@@ -42,7 +42,7 @@ python3 kaggle_wrapped.py --year 2026 --lang en --png
 python3 kaggle_wrapped.py --from-json reports/YOUR_HANDLE-2026-public.json --lang en --png
 ```
 
-Open the HTML file in `reports/` to explore your results offline. The green square marks your best recorded rank. Each square in the calendar represents one day. Larger, darker squares indicate more submissions. The same folder contains the JSON data. Public reports have a `-public` suffix. Running the same command again updates the files. Use `--out` to choose another folder.
+Open the HTML file in `reports/` to explore your results offline. The green square marks your best recorded rank. Vertical lines mark UTC deadlines for ranked finishes. Hover over a line or use the arrow keys on the chart to see all results for that date. Each square in the calendar represents one day. Larger, darker squares indicate more submissions. The same folder contains the JSON data. Public reports have a `-public` suffix. Running the same command again updates the files. Use `--out` to choose another folder.
 
 The `--png` flag uses an installed Chrome or Chromium browser to save the card. If automatic export is unavailable, open the HTML report and click **Download PNG**. The card counts all attempts. The successful submissions filter applies only to the interactive report.
 
@@ -53,8 +53,8 @@ All dates use UTC. The report covers January 1 through December 31 of the select
 | Metric | How it is calculated |
 | --- | --- |
 | Active days | Distinct days with activity on the profile calendar or personal submissions. The public calendar covers roughly the past year, so older reports may be incomplete. |
-| Global rank | First, last, and best recorded Competitions ranks within the period, each with its date. Lower numbers are better. The current profile rank appears separately when it differs from the latest dated rank. |
-| Best finish and medals | Team placements and medals shown on the profile, grouped by competition deadline. A team finish can count without a personal submission. A medal may be awarded in a later year. |
+| Global rank | First, last, and best recorded Competitions ranks within the period, each with its date. Lower numbers are better. For a report ending today, the profile rank and pool size give the current Top percentage (100 × rank / pool size). This percentage applies only to the current rank. If the pool size is unavailable, the profile rank appears separately when it differs from the latest dated rank. |
+| Best finish and medals | The best finish is the lowest team rank across Featured and Research competitions, falling back to all categories if neither is available. Earlier deadlines break ties. All ranked finishes and medals still count by competition deadline. A team finish can count without a personal submission. A medal may be awarded in a later year. |
 | Competitions entered | Competitions with at least one personal submission during the period, including ongoing contests. This count requires local authentication. Public reports show ranked finishes instead. |
 | Longest submission streak | Consecutive UTC days with at least one attempt across any competition. Multiple submissions on one day count once. Ties go to the earliest streak. Public reports use the available calendar. Account reports also show a separate streak for submissions marked `COMPLETE`. |
 

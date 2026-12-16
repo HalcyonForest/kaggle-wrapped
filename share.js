@@ -116,6 +116,7 @@
     text('@'+d.username,1020,98,32,350,'bold',ink,'right');
     box(60,139,960,2);
     const {peak,first,last,series} = d.ranking;
+    if (d.ranking.top_percent) text(profileRank(ru),62,191,28,432,'bold');
     label(t('Пик мирового рейтинга','Peak global rank'),62,245,430);
     const number = peak ? '#'+peak.rank : '—';
     const size = Math.min(180, Math.round(779/number.length));
@@ -142,6 +143,12 @@
         box(154,yy,863,2,rule);
       }
       g.beginPath();
+      if (deadlines.size) {
+        const color = '#b95232';
+        for(const day of deadlines.keys()) box(x({day})-1.25,608,2.5,105,color);
+        box(484,543,3,26,color);
+        text(t('Дедлайны','Deadlines'),497,565,25,158,'normal',color);
+      }
       series.forEach((p,i)=>{
         if(i && Date.parse(p.day)-Date.parse(series[i-1].day)===day) g.lineTo(x(p),y(p));
         else g.moveTo(x(p),y(p));

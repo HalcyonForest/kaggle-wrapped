@@ -129,6 +129,47 @@ class WrappedTests(unittest.TestCase):
         with self.assertRaises(wrapped.KaggleError):
             list(wrapped.pages("method", {}, "documents"))
 
+    def test_top_percentage_uses_current_competitions_pool_only(self):
+        today = datetime.now(timezone.utc).date()
+        summary = dict(summaryType="USER_ACHIEVEMENT_TYPE_COMPETITIONS", rankCurrent=3, rankOutOf=2000)
+        profile = dict(achievementSummaries=[dict(summaryType="OTHER", rankCurrent=1), summary])
+
+        def ranking(end):
+            return wrapped.summarize("sample", end[:4]+"-01-01", end, profile, [], [],
+                                     None, None, None, [])["ranking"]
+
+        self.assertAlmostEqual(ranking(today.isoformat())["top_percent"], 0.15)
+        self.assertNotIn("top_percent", ranking("2020-12-31"))
+        for total in (None, 0, 2):
+            summary["rankOutOf"] = total
+            self.assertNotIn("top_percent", ranking(today.isoformat()))
+
+    def test_best_finish_prefers_featured_and_research(self):
+        community = dict(category="COMMUNITY", rank=1, deadline="2020-01-01")
+        featured = dict(category="FEATURED", rank=12, deadline="2020-03-01")
+        research = dict(category="RESEARCH", rank=8, deadline="2020-03-01")
+        self.assertIsNone(wrapped.best_finish(None))
+        self.assertIsNone(wrapped.best_finish([]))
+        self.assertEqual(wrapped.best_finish([community, featured]), featured)
+        self.assertEqual(wrapped.best_finish([community, featured, research]), research)
+        earlier = dict(featured, deadline="2020-02-01")
+        self.assertEqual(wrapped.best_finish([featured, earlier]), earlier)
+        unknown = dict(rank=2, deadline="2020-02-01")
+        self.assertEqual(wrapped.best_finish([unknown, community]), community)
+
+    def test_offline_report_refreshes_best_finish_without_reordering_results(self):
+        results = [dict(category="COMMUNITY", rank=2, deadline="2020-01-03", medal=None),
+                   dict(category="FEATURED", rank=5, deadline="2020-01-03", medal="GOLD")]
+        data = wrapped.summarize("sample", "2020-01-01", "2020-12-31", {}, [], [],
+                                 results, None, None, [])
+        self.assertEqual(data["best_finish"], results[1])
+        data["best_finish"] = results[0]
+        with tempfile.TemporaryDirectory() as directory:
+            _, snapshot = wrapped.write_report(data, Path(directory))
+            refreshed = wrapped.read_report(snapshot, None)
+        self.assertEqual(refreshed["best_finish"], results[1])
+        self.assertEqual(refreshed["finished"], results)
+
     def test_distinct_participations_medals_and_days(self):
         profile_days = [{"date": "2026-01-01", "totalDiscussionsCount": 2},
                         {"date": "2026-02-02", "totalSubmissionsCount": 3},

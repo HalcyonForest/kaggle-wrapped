@@ -262,6 +262,14 @@ def personal_stats(auth: str, username: str, start: str, end: str, warnings: lis
     return dict(attempts=attempts, successful=successful, contests=contests, partial=bool(errors))
 
 
+def best_finish(finished: list | None) -> dict | None:
+    """Prefer Featured and Research, keeping the full results table in rank order."""
+    return min(finished or [], key=lambda row: (
+        row.get("category") not in ("FEATURED", "RESEARCH"),
+        row["rank"], row["deadline"],
+    ), default=None)
+
+
 def summarize(username, start, end, profile, history, activities, results, personal, visits, warnings):
     warnings_en = [msg if msg.replace("·", "").isascii() else
                    "Some Kaggle requests failed. The report may be incomplete." for msg in warnings]
@@ -276,6 +284,10 @@ def summarize(username, start, end, profile, history, activities, results, perso
                     if s.get("summaryType") == "USER_ACHIEVEMENT_TYPE_COMPETITIONS"), {})
     today = datetime.now(timezone.utc).date()
     ranks["current"] = summary.get("rankCurrent") if end == today.isoformat() else None
+    total = summary.get("rankOutOf")
+    if ranks["current"] and total and 0 < ranks["current"] <= total:
+        ranks["out_of"] = total
+        ranks["top_percent"] = 100 * ranks["current"] / total
     finished = sorted((r for r in results or [] if start <= r["deadline"] <= end and r["rank"]),
                       key=lambda r: (r["rank"], r["deadline"]))
     medals = [row for row in finished if row["medal"]]
@@ -314,7 +326,7 @@ def summarize(username, start, end, profile, history, activities, results, perso
         "activity_dates": active, "activity_limited": limited, "submissions_limited": partial,
         "ranking": ranks,
         "finished": finished if results is not None else None,
-        "best_finish": finished[0] if finished else None,
+        "best_finish": best_finish(finished),
         "medals": medals if results is not None else None,
         "medal_counts": by_medal if results is not None else None,
         "entered_with_submissions": sum(r["count"] > 0 for r in contests) if own else None,
@@ -386,7 +398,11 @@ def print_report(data: dict) -> None:
     ranks = data["ranking"]
     print("Мировой рейтинг Competitions", rank(ranks["first"]), "→", rank(ranks["last"]))
     print("Лучшее место в рейтинге", rank(ranks["peak"]))
-    if ranks["current"] and (not ranks["last"] or ranks["current"] != ranks["last"]["rank"]):
+    if ranks.get("top_percent"):
+        pct = ranks["top_percent"]
+        top = "<0.01" if pct < 0.01 else f"{pct:.2f}"
+        print(f"Текущее место в профиле #{ranks['current']} из {ranks['out_of']} · Топ {top}%")
+    elif ranks["current"] and (not ranks["last"] or ranks["current"] != ranks["last"]["rank"]):
         print(f"Текущее место в шапке профиля #{ranks['current']}")
     if data["entered_with_submissions"] is not None:
         print("Соревнований с личными сабмитами", data["entered_with_submissions"])
@@ -428,6 +444,7 @@ def read_report(path: Path, year: int | None) -> dict:
     dates.extend(c[k] for c in data["contests"] or [] for k in ("first_day", "last_day") if c.get(k))
     if any(not start <= date.fromisoformat(day) <= end for day in dates):
         raise ValueError("Даты в JSON выходят за границы отчёта. Dates outside the report period.")
+    data["best_finish"] = best_finish(data["finished"])
     return data
 
 
