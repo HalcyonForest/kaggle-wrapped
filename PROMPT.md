@@ -1,6 +1,6 @@
 # Kaggle Wrapped for ChatGPT and coding agents
 
-Copy a [ready-to-use prompt in Russian or English](README.md). The agent needs a Kaggle handle and a year. If the handle is missing, ask only for that handle. A public profile link works too.
+Copy a [ready-to-use English prompt](README.md#paste-this-into-chatgpt-codex-or-another-ai-agent). The agent needs a Kaggle handle and a year. If the handle is missing, ask only for that handle. A public profile link works too.
 
 ## Run the report
 
