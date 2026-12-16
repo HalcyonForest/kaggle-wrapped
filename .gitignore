@@ -1,0 +1,22 @@
+# Personal reports, browser databases, credentials and local tooling
+/reports/
+.env
+.env.*
+.kaggle/
+kaggle.json
+access_token
+History*
+places.sqlite*
+*.db
+*.sqlite
+.secrets/
+*.zip
+*.pyc
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+.DS_Store
+.omx/
+.pytest_cache/
+.ruff_cache/
+/dist/

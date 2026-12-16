@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Kaggle Wrapped. Python 3.10+, standard library only. All dates are UTC."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+import gzip
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+HERE = Path(__file__).resolve().parent
+API = "https://api.kaggle.com/v1/"
+WEB = "https://www.kaggle.com/api/i/"
+COMPETITIONS = "competitions.CompetitionApiService/"
+MEDALS = {"GOLD": "Золото", "SILVER": "Серебро", "BRONZE": "Бронза"}
+
+
+class KaggleError(Exception):
+    pass
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        # Never forward the authorization header or introspection body elsewhere.
+        return None
+
+
+def post(method: str, body: dict, auth: str = "") -> dict:
+    """Only authenticated calls go to api.kaggle.com. Web profile calls are anonymous."""
+    headers = {"Content-Type": "application/json", "Accept-Encoding": "gzip",
+               "User-Agent": "KaggleWrapped/1.0"}
+    if auth:
+        headers["Authorization"] = auth
+    request = Request((API if auth else WEB) + method, json.dumps(body).encode(), headers)
+    for attempt in range(3):
+        try:
+            with build_opener(NoRedirect).open(request, timeout=25) as response:
+                raw = response.read()
+                if response.headers.get("Content-Encoding") == "gzip":
+                    raw = gzip.decompress(raw)
+                data = json.loads(raw)
+                if not isinstance(data, dict) or data.get("error") or data.get("code", 0) >= 400:
+                    raise KaggleError(f"{method} вернул ошибку.")
+                return data
+        except HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise KaggleError(f"{method} · HTTP {exc.code}") from None
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            if attempt == 2:
+                raise KaggleError(f"{method} · {type(exc).__name__}") from None
+        time.sleep(2 ** attempt)
+    raise AssertionError("unreachable")
+
+
+def credentials() -> tuple[str, str]:
+    config = Path(os.getenv("KAGGLE_CONFIG_DIR", "~/.kaggle")).expanduser()
+    username, key = os.getenv("KAGGLE_USERNAME"), os.getenv("KAGGLE_KEY")
+    token = os.getenv("KAGGLE_API_TOKEN", "").strip()
+    if not token and not (username and key) and (config / "access_token").is_file():
+        token = (config / "access_token").read_text().strip()
+    if not token and not (username and key) and (config / "kaggle.json").is_file():
+        legacy = json.loads((config / "kaggle.json").read_text())
+        username, key = legacy.get("username"), legacy.get("key")
+    if not token and username and key:
+        return username, "Basic " + base64.b64encode(f"{username}:{key}".encode()).decode()
+    if not token and shutil.which("kaggle"):
+        result = subprocess.run(["kaggle", "-W", "auth", "print-access-token"],
+                                capture_output=True, text=True, timeout=30)
+        if result.returncode == 0:
+            token = result.stdout.strip()
+    if not token or any(char.isspace() for char in token):
+        raise KaggleError("Нужен токен Kaggle или --user ИМЯ для публичного отчёта.")
+    return token_identity(token)
+
+
+def token_identity(token: str) -> tuple[str, str]:
+    auth = "Bearer " + token
+    identity = post("security.OAuthService/IntrospectToken", {"token": token}, auth)
+    if not identity.get("active") or not identity.get("username"):
+        raise KaggleError("Kaggle не подтвердил токен. Проверь KAGGLE_API_TOKEN.")
+    return identity["username"], auth
+
+
+def pages(method: str, body: dict, field: str, auth: str = ""):
+    """Search and submissions use opaque page tokens, unlike ListCompetitions."""
+    token = ""
+    seen = set()
+    while True:
+        data = post(method, {**body, "pageToken": token}, auth)
+        yield from data.get(field, [])
+        token = data.get("nextPageToken")
+        if not token:
+            return
+        if token in seen:
+            raise KaggleError(f"{method} повторил страницу.")
+        seen.add(token)
+
+
+def entered_competitions(auth: str, until: str) -> dict[str, str]:
+    # Kaggle currently returns 20 items and no token even for pageSize=200.
+    entered = {}
+    seen = set()
+    page = 1
+    while True:
+        data = post(COMPETITIONS + "ListCompetitions", {"group": 1, "page": page, "sortBy": 4}, auth)
+        rows = data.get("competitions", [])
+        if not rows:
+            return entered
+        before = len(seen)
+        for row in rows:
+            slug = row["ref"].rstrip("/").split("/")[-1]
+            seen.add(slug)
+            # Old competitions may still accept late submissions.
+            if not row.get("enabledDate") or utc_day(row["enabledDate"]) <= until:
+                entered[slug] = row.get("title") or slug
+        if len(seen) == before:
+            raise KaggleError("Kaggle повторил страницу соревнований.")
+        page += 1
+
+
+def utc_day(stamp: str) -> str:
+    # The API can send nanoseconds. Python 3.10 only accepts 3 or 6 digits.
+    stamp = re.sub(r"(?<=\d{2}:\d{2}:\d{2})\.\d+", "", stamp)
+    moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).date().isoformat()
+
+
+def submissions(slug: str, username: str, auth: str, start: str, end: str) -> dict:
+    own, complete = Counter(), Counter()
+    others = unknown = 0
+    seen = set()
+    for row in pages(COMPETITIONS + "ListSubmissions",
+                     {"competitionName": slug, "pageSize": 200}, "submissions", auth):
+        if row["ref"] in seen:
+            continue
+        seen.add(row["ref"])
+        day = utc_day(row["date"])
+        if not start <= day <= end:
+            continue
+        author = (row.get("submittedByRef") or "").rstrip("/").split("/")[-1]
+        if not author:
+            unknown += 1
+        elif author.casefold() != username.casefold():
+            others += 1
+        else:
+            own[day] += 1
+            if row.get("status") == "COMPLETE":
+                complete[day] += 1
+    return dict(attempts=own, successful=complete, teammates=others, unknown=unknown)
+
+
+def profile_results(user_id: int) -> list[dict]:
+    # The profile list has the team's result and the actual medal. userRank from
+    # ListCompetitions alone cannot distinguish a provisional from a final rank.
+    body = {
+        "filters": {"documentTypes": ["COMPETITION"], "listType": "LIST_TYPE_USER_PROFILE",
+                    "ownerUserId": user_id,
+                    "competitionFilters": {"role": "SEARCH_COMPETITIONS_ROLE_PARTICIPANT"}},
+        "pageSize": 100,
+        "competitionsOrderBy": "SEARCH_COMPETITIONS_ORDER_BY_DEADLINE",
+    }
+    results = {}
+    for row in pages("search.SearchContentService/ListSearchContent", body, "documents"):
+        info = row["competitionDocument"]
+        if info.get("participantUserId") != user_id:
+            raise KaggleError("Kaggle не подтвердил участника в результатах.")
+        slug = row["slug"]
+        results[slug] = dict(slug=slug, title=row["title"], id=row["id"],
+                             deadline=utc_day(info["deadline"]), rank=info.get("teamRank") or None,
+                             teams=info.get("teamCount"), medal=row.get("medal") if row.get("medal") in MEDALS else None,
+                             category=info.get("hostSegment", "").removeprefix("HOST_SEGMENT_"))
+    return list(results.values())
+
+
+def longest_streak(days) -> dict:
+    best, first, prev = 0, None, None
+    result = {"days": 0, "start": None, "end": None}
+    for day in sorted(set(days)):
+        current = date.fromisoformat(day)
+        if first is None or prev is None or (current - prev).days != 1:
+            first = current
+        length = (current - first).days + 1
+        if length > best:
+            best = length
+            result = {"days": best, "start": first.isoformat(), "end": day}
+        prev = current
+    return result
+
+
+def ranking_series(history: list, start: str, end: str) -> dict:
+    positions = {}
+    for item in history:
+        rank = item.get("competitionsRanking")
+        day = utc_day(item["achievementTime"])
+        if rank and rank > 0 and start <= day <= end:
+            positions[day] = rank
+    series = [{"day": day, "rank": rank} for day, rank in sorted(positions.items())]
+    return dict(first=series[0] if series else None, last=series[-1] if series else None,
+                peak=min(series, key=lambda v: v["rank"], default=None), series=series)
+
+
+def activity_counts(activities: list, start: str, end: str) -> tuple[set, Counter]:
+    active, attempts = set(), Counter()
+    for item in activities:
+        day = utc_day(item["date"])
+        if not start <= day <= end:
+            continue
+        if any(value for field, value in item.items() if field.endswith("Count")):
+            active.add(day)
+        if item.get("totalSubmissionsCount"):
+            attempts[day] += item["totalSubmissionsCount"]
+    return active, attempts
+
+
+def personal_stats(auth: str, username: str, start: str, end: str, warnings: list) -> dict:
+    entered = entered_competitions(auth, end)
+    attempts, successful = Counter(), Counter()
+    contests = []
+    errors = []
+
+    def fetch(slug):
+        try:
+            return submissions(slug, username, auth, start, end)
+        except (KaggleError, KeyError, ValueError, TypeError) as exc:
+            return str(exc) if isinstance(exc, KaggleError) else "формат данных изменился"
+
+    print(f"Проверяю историю сабмитов. Соревнований в списке — {len(entered)}.", file=sys.stderr)
+    with ThreadPoolExecutor(4) as pool:
+        for slug, result in zip(entered, pool.map(fetch, entered)):
+            if isinstance(result, str):
+                errors.append(f"{slug} ({result})")
+                continue
+            if result["unknown"]:
+                errors.append(f"{slug} (есть сабмиты без автора)")
+            attempts.update(result["attempts"])
+            successful.update(result["successful"])
+            if result["attempts"] or result["teammates"]:
+                contests.append(dict(slug=slug, title=entered[slug], count=sum(result["attempts"].values()),
+                                     first_day=min(result["attempts"], default=None),
+                                     last_day=max(result["attempts"], default=None),
+                                     successful=sum(result["successful"].values()),
+                                     teammates=result["teammates"]))
+    if errors:
+        warnings.append("История сабмитов неполная. Не удалось проверить " + ", ".join(errors) + ".")
+    return dict(attempts=attempts, successful=successful, contests=contests, partial=bool(errors))
+
+
+def summarize(username, start, end, profile, history, activities, results, personal, visits, warnings):
+    warnings_en = [msg if msg.replace("·", "").isascii() else
+                   "Some Kaggle requests failed. The report may be incomplete." for msg in warnings]
+
+    def warn(ru, en):
+        warnings.append(ru)
+        warnings_en.append(en)
+
+    public_days, public_counts = activity_counts(activities or [], start, end)
+    ranks = ranking_series(history or [], start, end)
+    summary = next((s for s in profile.get("achievementSummaries", [])
+                    if s.get("summaryType") == "USER_ACHIEVEMENT_TYPE_COMPETITIONS"), {})
+    today = datetime.now(timezone.utc).date()
+    ranks["current"] = summary.get("rankCurrent") if end == today.isoformat() else None
+    finished = sorted((r for r in results or [] if start <= r["deadline"] <= end and r["rank"]),
+                      key=lambda r: (r["rank"], r["deadline"]))
+    medals = [row for row in finished if row["medal"]]
+    by_medal = {key: sum(r["medal"] == key for r in medals) for key in MEDALS}
+    own = personal is not None
+    attempts = personal["attempts"] if own else public_counts
+    successful = personal["successful"] if own else None
+    contests = personal["contests"] if own else []
+    limited = activities is None or date.fromisoformat(start) < today - timedelta(days=365)
+    active = sorted(public_days | attempts.keys())
+    partial = bool(personal["partial"]) if own else limited
+    if own and (public_counts - attempts):
+        partial = True
+        warn("В календаре Kaggle есть попытки, которых нет в персональной выгрузке. "
+             "Для серии использована персональная выгрузка.",
+             "Some submissions visible in the profile calendar are missing from the account history. "
+             "Streaks use the account history.")
+    if not own:
+        warn("Публичный режим показывает завершённые соревнования из профиля. "
+             "Для подсчёта соревнований с личными сабмитами нужен ключ.",
+             "Public mode counts ranked finishes. A Kaggle token enables a count of competitions "
+             "with personal submissions.")
+    if not history or not ranks["series"]:
+        warn("За этот период в истории нет мест в рейтинге Competitions.",
+             "No Competitions rankings are available for this period.")
+    if results is None:
+        warn("Результаты и медали профиля недоступны.", "Results and medals are unavailable.")
+    if limited:
+        warn("Календарь профиля охватывает примерно последний год. "
+             "Активность за выбранный период может быть неполной.",
+             "The profile calendar only covers about a year. Some activity may be missing.")
+    return {
+        "username": username, "start": start, "end": end, "timezone": "UTC",
+        "mode": "account" if own else "public", "warnings": warnings, "warnings_en": warnings_en,
+        "visit_days": visits, "active_days": len(active) if active or not limited else None,
+        "activity_dates": active, "activity_limited": limited, "submissions_limited": partial,
+        "ranking": ranks,
+        "finished": finished if results is not None else None,
+        "best_finish": finished[0] if finished else None,
+        "medals": medals if results is not None else None,
+        "medal_counts": by_medal if results is not None else None,
+        "entered_with_submissions": sum(r["count"] > 0 for r in contests) if own else None,
+        "including_teammates": len(contests) if own else None,
+        "contests": contests if own else None,
+        "submissions": dict(sorted(attempts.items())),
+        "total": sum(attempts.values()) if attempts or not partial else None,
+        "streak": longest_streak(attempts) if attempts or not partial else None,
+        "successful": dict(sorted(successful.items())) if successful is not None else None,
+        "successful_streak": longest_streak(successful) if successful is not None else None,
+    }
+
+
+def collect(username: str, auth: str, year: int, visits: int | None, language: str = "ru") -> dict:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", username):
+        raise ValueError("Укажи ник Kaggle без адреса сайта. Use your Kaggle username.")
+    if not 2010 <= year <= datetime.now(timezone.utc).year:
+        raise ValueError("Проверь год. Choose a year between 2010 and the current year.")
+    start = f"{year}-01-01"
+    end = min(f"{year}-12-31", datetime.now(timezone.utc).date().isoformat())
+    warnings = []
+    try:
+        profile = post("users.ProfileService/GetProfile", {"userName": username})
+        if not profile.get("userId") or profile.get("userName", "").casefold() != username.casefold():
+            raise KaggleError("Не удалось подтвердить публичный профиль Kaggle.")
+    except KaggleError as exc:
+        if not auth:
+            raise
+        warnings.append(str(exc))
+        profile = {}
+    history = activities = results = personal = None
+    if profile:
+        uid = profile["userId"]
+        try:
+            history = post("users.RankingService/GetUserRankingHistory", {"userId": uid}).get("rankingPositions", [])
+        except KaggleError as exc:
+            warnings.append(str(exc))
+        try:
+            results = profile_results(uid)
+        except KaggleError as exc:
+            warnings.append(str(exc))
+    try:
+        activities = post("users.ProfileService/GetUserActivity", {"userName": username}).get("activities", [])
+    except KaggleError as exc:
+        warnings.append(str(exc))
+    if auth:
+        personal = personal_stats(auth, username, start, end, warnings)
+    data = summarize(username, start, end, profile, history, activities, results, personal, visits, warnings)
+    data["language"] = language
+    return data
+
+
+def print_report(data: dict) -> None:
+    def rank(point):
+        return f"#{point['rank']} ({point['day']})" if point else "—"
+
+    def streak(item):
+        if not item["days"]:
+            return "0 дней"
+        return f"{item['days']} дн. ({item['start']} — {item['end']})"
+
+    print(f"Kaggle Wrapped · @{data['username']} · {data['start']} — {data['end']} UTC")
+    if data["visit_days"] is not None:
+        print("Дней посещений по истории браузера", data["visit_days"])
+    else:
+        print("Дни посещений без действий недоступны через Kaggle.")
+    print("Дней с активностью" + (" (минимум)" if data["activity_limited"] else ""),
+          data["active_days"] if data["active_days"] is not None else "—")
+    ranks = data["ranking"]
+    print("Мировой рейтинг Competitions", rank(ranks["first"]), "→", rank(ranks["last"]))
+    print("Лучшее место в рейтинге", rank(ranks["peak"]))
+    if ranks["current"] and (not ranks["last"] or ranks["current"] != ranks["last"]["rank"]):
+        print(f"Текущее место в шапке профиля #{ranks['current']}")
+    if data["entered_with_submissions"] is not None:
+        print("Соревнований с личными сабмитами", data["entered_with_submissions"])
+        print("С учётом отправок команды", data["including_teammates"])
+    if data["finished"] is not None:
+        print("Завершено с местом в профиле", len(data["finished"]))
+        if best := data["best_finish"]:
+            print(f"Лучший финиш #{best['rank']} из {best['teams']} · {best['title']}")
+        print("Медали по году дедлайна · " + " · ".join(
+            f"{label} {data['medal_counts'][key]}" for key, label in MEDALS.items()))
+        for item in data["medals"]:
+            print(f"  {MEDALS[item['medal']]} · {item['title']} · #{item['rank']}")
+    if data["streak"] is not None:
+        print(f"Сабмитов {data['total']} за {len(data['submissions'])} дн. · серия {streak(data['streak'])}")
+    else:
+        print("Сабмиты и серия недоступны за этот период.")
+    if data["successful"] is not None and data["streak"] is not None:
+        print(f"Успешных {sum(data['successful'].values())} · серия {streak(data['successful_streak'])}")
+    for warning in data["warnings"]:
+        print("⚠", warning)
+
+
+def report_template() -> str:
+    template = (HERE / "report.html").read_text(encoding="utf-8")
+    return template.replace("/*__SHARE_SCRIPT__*/", (HERE / "share.js").read_text(encoding="utf-8"))
+
+
+def read_report(path: Path, year: int | None) -> dict:
+    """Offline rendering accepts only a Kaggle Wrapped snapshot for one UTC year."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    start, end = date.fromisoformat(data["start"]), date.fromisoformat(data["end"])
+    if (start != date(start.year, 1, 1) or end.year != start.year or
+            end > datetime.now(timezone.utc).date() or data["timezone"] != "UTC" or
+            (year is not None and start.year != year)):
+        raise ValueError("Период в JSON не соответствует году отчёта. Check the year in the JSON file.")
+    dates = [*data["activity_dates"], *data["submissions"], *(data["successful"] or {})]
+    dates.extend(p["day"] for p in data["ranking"]["series"])
+    dates.extend(r["deadline"] for r in data["finished"] or [])
+    dates.extend(c[k] for c in data["contests"] or [] for k in ("first_day", "last_day") if c.get(k))
+    if any(not start <= date.fromisoformat(day) <= end for day in dates):
+        raise ValueError("Даты в JSON выходят за границы отчёта. Dates outside the report period.")
+    return data
+
+
+def write_report(data: dict, directory: Path) -> tuple[Path, Path]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", data["username"]):
+        raise ValueError("Invalid Kaggle username.")
+    date.fromisoformat(data["start"])
+    directory.mkdir(parents=True, exist_ok=True)
+    name = f"{data['username']}-{data['start'][:4]}" + ("-public" if data["mode"] == "public" else "")
+    json_path, html_path = directory / (name + ".json"), directory / (name + ".html")
+    payload = json.dumps(data, ensure_ascii=False, indent=2)
+    html = report_template().replace("__REPORT_DATA__", payload.replace("<", r"\u003c"))
+    json_path.write_text(payload + "\n", encoding="utf-8")
+    html_path.write_text(html, encoding="utf-8")
+    return html_path, json_path
+
+
+def export_png(html: Path) -> Path | None:
+    """Use the same offline canvas as the download button, with a fresh browser profile."""
+    browsers = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge",
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    browser = next((path for name in browsers if (path := shutil.which(name))), None)
+    if not browser:
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as profile:
+            result = subprocess.run(
+                [browser, "--headless", "--disable-background-networking", "--no-first-run",
+                 f"--user-data-dir={profile}", "--dump-dom", html.resolve().as_uri() + "#export-png"],
+                capture_output=True, timeout=35)
+        found = re.search(rb"data:image/png;base64,([A-Za-z0-9+/=]+)", result.stdout)
+        if result.returncode or not found:
+            return None
+        image = base64.b64decode(found[1], validate=True)
+        if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+            return None
+        target = html.with_suffix(".png")
+        target.write_bytes(image)
+        return target
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Год в Kaggle Competitions, даты в UTC.")
+    today = datetime.now(timezone.utc).date()
+    parser.add_argument("--year", type=int, help="год, по умолчанию текущий или из JSON")
+    parser.add_argument("--lang", choices=("ru", "en"), help="язык HTML и PNG")
+    parser.add_argument("--png", action="store_true", help="также сохранить карточку через установленный Chrome")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--user", help="публичный профиль, без чтения ключей и личной истории сабмитов")
+    source.add_argument("--from-json", type=Path, metavar="FILE", help="собрать отчёт офлайн из JSON Kaggle Wrapped")
+    parser.add_argument("--history", type=Path, action="append", metavar="FILE",
+                        help="файл истории Chrome, Firefox или Safari для подсчёта визитов. Можно несколько")
+    parser.add_argument("--out", type=Path, default=HERE / "reports", help="каталог для HTML и JSON")
+    args = parser.parse_args()
+    if args.year is not None and not 2010 <= args.year <= today.year:
+        parser.error(f"Укажи год от 2010 до {today.year}.")
+    try:
+        if args.from_json:
+            if args.history:
+                parser.error("--history можно добавить только при загрузке данных с Kaggle.")
+            data = read_report(args.from_json.expanduser(), args.year)
+            if args.lang:
+                data["language"] = args.lang
+        else:
+            year = args.year or today.year
+            username, auth = (args.user, "") if args.user is not None else credentials()
+            visits = None
+            if args.history:
+                from visits import visit_days
+                visited = set()
+                for path in args.history:
+                    visited.update(visit_days(path, year))
+                visits = sum(day <= today.isoformat() for day in visited)
+            data = collect(username, auth, year, visits, args.lang or "ru")
+        print_report(data)
+        html, summary = write_report(data, args.out.expanduser())
+        for path in (html, summary):
+            print(path.resolve())
+        if args.png:
+            card = export_png(html)
+            if card:
+                print(card.resolve())
+            else:
+                print("PNG · Открой HTML и нажми «Скачать PNG». Open the HTML and click Download PNG.")
+    except (KaggleError, OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
+        parser.exit(1, f"Не удалось собрать отчёт. {exc}\n")
+    except (KeyError, TypeError, AttributeError):
+        parser.exit(1, "Неожиданный формат ответа Kaggle. Проверь доступность профиля.\n")
+
+
+if __name__ == "__main__":
+    main()

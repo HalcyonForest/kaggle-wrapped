@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Kaggle Wrapped</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#1a1f2b;--white:#f6f7f5;--muted:#b0b8c8;--line:#343c4b;--blue:#64ceff;--lime:#c3fa69}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--white);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;margin:auto;padding:36px 42px}
+a{color:inherit;text-underline-offset:4px}
+a:hover{color:var(--blue)}
+header,.row,nav,.between{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{padding-bottom:24px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,4vw,48px);line-height:1.04;font-weight:760;letter-spacing:-.045em}
+h1 span{color:var(--blue)}
+h1 b{font-weight:500;margin-left:.22em;color:var(--muted)}
+h2{font-size:22px;letter-spacing:-.035em;line-height:1.2}
+p,.hint,footer,td:last-child{color:var(--muted);font-size:14px}
+.user{text-align:right;line-height:1.6}
+.user a{font-weight:650;text-decoration:none}
+.actions{display:flex;align-items:center;gap:10px}
+.actions nav,#download-png{border:1px solid var(--line)}
+.actions nav{padding:3px}
+.actions nav button{padding:4px 9px}
+#download-png{color:var(--white)}
+#download-png:hover{border-color:var(--blue)}
+section{margin-top:16px}
+.hero{display:grid;grid-template-columns:31% 1fr;background:var(--panel);border-radius:26px;overflow:hidden}
+.peak{background:var(--lime);color:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:28px 30px}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.peak strong{display:block;line-height:1;font-size:clamp(56px,9.5vw,106px);letter-spacing:-.055em;margin:12px 0 18px -4px}
+.peak p{color:inherit;font-size:15px;font-weight:550}
+.trend{min-width:0;padding:22px 30px}
+.trend h2{font-size:27px;margin:2px 0 6px;font-weight:650}
+.trend .label{color:var(--blue)}
+.trend svg{display:block;width:100%;height:auto;overflow:visible}
+#rank-note{font-size:13px;margin-top:7px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;padding:14px 0 13px}
+.stat{padding-left:18px;border-left:1px solid var(--line)}
+.stat:first-child{padding-left:0;border:0}
+.stat strong{display:block;font-size:clamp(40px,5vw,56px);line-height:1.05;letter-spacing:-.065em}
+.stat h3{font-size:16px;margin:6px 0 3px;letter-spacing:-.02em}
+.stat p{font-size:13px}
+.box{background:var(--panel);border-radius:22px;padding:24px 28px}
+nav{gap:2px;background:var(--bg);padding:4px;border-radius:30px}
+button{font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--muted);border-radius:20px;padding:7px 14px;cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{color:var(--bg);background:var(--blue)}
+button:focus-visible,a:focus-visible,svg:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+#calendar{display:block;width:100%;height:auto;margin:11px 0 8px}
+#calendar rect:hover{stroke:white;stroke-width:2}
+.legend{display:flex;gap:6px;align-items:center}
+.legend i{display:block;width:12px;height:12px;border-radius:3px}
+#calendar-note{font-size:13px}
+.wins{display:grid;grid-template-columns:1fr 1.65fr;gap:16px}
+#best{display:flex;flex-direction:column;justify-content:space-between}
+#best .result{font-size:54px;font-weight:750;letter-spacing:-.06em;color:var(--blue);line-height:1.2;margin:14px 0}
+.result small{color:var(--muted);font-size:22px;letter-spacing:-.02em}
+#best a{font-size:18px;letter-spacing:-.02em;font-weight:600;display:block;margin-bottom:6px}
+.medal{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;margin-top:14px;font-size:14px}
+.medal a{text-decoration:none}
+.medal strong{font-weight:550;white-space:nowrap}
+.medal svg{width:21px}
+#medal-count{margin:5px 0 16px}
+details{border-top:1px solid var(--line);padding:20px 0 6px;margin-top:22px}
+summary{cursor:pointer;font-weight:600}
+table{width:100%;text-align:right;font-size:14px;border-collapse:collapse;margin-top:15px}
+td,th{padding:10px 6px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+th{font-weight:500;color:var(--muted)}
+td small{display:block;color:var(--muted);font-size:12px}
+#detail-note{margin-top:10px}
+footer{margin:28px 0 10px;line-height:1.6}
+footer p{margin-top:6px}
+#notice p{border-left:3px solid #f5b168;padding:3px 12px;margin:6px 0;color:#ffcd96}
+[hidden]{display:none!important}
+@media(max-width:910px){
+header{flex-wrap:wrap}
+.actions{flex-basis:100%}
+}
+@media(max-width:760px){
+main{padding:24px 16px}
+header{align-items:start;flex-direction:column;padding-bottom:4px;gap:6px}
+.user{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;font-size:14px}
+.user p{font-size:12px}
+.actions{margin-top:6px}
+.hero,.wins{grid-template-columns:1fr}
+.peak,.trend,.box{padding:20px}
+.peak strong{font-size:69px;margin:6px 0}
+.peak p{font-size:14px}
+.stats{grid-template-columns:1fr 1fr;gap:22px 12px}
+.stat:nth-child(odd){padding-left:0;border:0}
+.stat h3{font-size:15px}
+.between{align-items:flex-start;flex-direction:column;gap:12px}
+.legend{display:none}
+.trend h2{font-size:24px}
+table,td:last-child{font-size:12px}
+td,th{padding:8px 3px;overflow-wrap:anywhere}
+}
+@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0}section{break-inside:avoid}details:not([open]),.actions{display:none}}
+</style>
+<main>
+<header>
+  <h1><span>Kaggle</span> Wrapped<b id="year"></b></h1>
+  <div class="user"><a id="user"></a><p id="period"></p></div>
+  <div class="actions">
+    <nav id="language" aria-label="Language">
+      <button id="en" lang="en" aria-label="English">EN</button>
+      <button id="ru" lang="ru" aria-label="Русский">RU</button>
+    </nav>
+    <button id="download-png">Download PNG</button>
+  </div>
+</header>
+<div id="notice"></div>
+<section class="hero">
+  <div class="peak"><div class="label" id="peak-label"></div><strong id="peak"></strong><p id="peak-day"></p></div>
+  <div class="trend">
+    <div class="row"><div class="label">Competitions</div><p id="rank-period"></p></div>
+    <h2 id="rank"></h2>
+    <svg id="chart" role="img" aria-label="Место в мировом рейтинге по датам. Выше — лучше." tabindex="0"></svg>
+    <p id="rank-note"></p>
+  </div>
+</section>
+<section class="stats">
+  <div class="stat"><strong id="active"></strong><h3 id="active-label"></h3><p id="active-note"></p></div>
+  <div class="stat"><strong id="contests"></strong><h3 id="contests-label"></h3><p id="contests-note"></p></div>
+  <div class="stat"><strong id="total"></strong><h3 id="total-label"></h3><p id="total-note"></p></div>
+  <div class="stat"><strong id="streak"></strong><h3 id="streak-label"></h3><p id="streak-note"></p></div>
+</section>
+<section class="box" id="calendar-section">
+  <div class="between"><h2 id="calendar-label"></h2>
+   <nav id="toggle" aria-label="Статус сабмитов">
+    <button id="all" aria-pressed="true">Все попытки</button>
+    <button id="ok" aria-pressed="false">Успешные</button>
+   </nav>
+  </div>
+  <svg id="calendar" role="img" aria-label="Число личных сабмитов в каждый день года" tabindex="0"></svg>
+  <div class="row"><p id="calendar-note"></p><div class="legend hint" id="legend">0</div></div>
+</section>
+<section class="wins">
+  <div class="box" id="best"><h2 id="best-label"></h2><div class="result" id="best-rank"></div><div id="best-text"></div></div>
+  <div class="box"><h2 id="medal-label"></h2><p id="medal-count"></p><div id="medals"></div></div>
+</section>
+<details id="details"><summary id="summary"></summary>
+<p id="detail-note"></p>
+<table><thead><tr><th id="competition-col"></th><th id="submissions-col"></th><th id="finish-col"></th></tr></thead><tbody id="table"></tbody></table>
+</details>
+<footer>
+  <p id="method"></p>
+  <p id="visit-note"></p>
+  <p id="rank-source"></p>
+</footer>
+<noscript>Enable JavaScript to view your report. Включите JavaScript для отображения отчёта.</noscript>
+</main>
+<script type="application/json" id="data">__REPORT_DATA__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const put = (id, text) => $(id).textContent = text;
+const d = JSON.parse($('data').textContent);
+const year = +d.start.slice(0,4), daily = 86400000, jan = Date.parse(d.start);
+const dayIndex = day => Math.round((Date.parse(day)-jan)/daily);
+const dayName = i => new Date(jan + i*daily).toISOString().slice(0,10);
+const own = d.mode === 'account';
+const r = d.ranking;
+function append(el, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  el.append(node);
+  return node;
+}
+function link(el, item) {
+  const a = append(el,'a',item.title);
+  a.href = 'https://www.kaggle.com/competitions/' + encodeURIComponent(item.slug);
+}
+function svg(el, tag, attrs, text) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+  if (text !== undefined) node.textContent = text;
+  el.append(node);
+  return node;
+}
+function label(el,x,y,text,size=12) {
+  svg(el,'text',{x,y,'font-size':size,fill:'#b0b8c8'},text);
+}
+put('year',year);
+document.title = 'Kaggle Wrapped ' + year + ' · @' + d.username;
+put('user','@'+d.username);
+$('user').href = 'https://www.kaggle.com/'+encodeURIComponent(d.username);
+const colors=['#343c4b','#2a6388','#358fbd','#64ceff','#bcf0ff'];
+colors.forEach(color=>{append($('legend'),'i','').style.background=color});
+$('legend').append('5+');
+$('toggle').hidden=!own;
+let onlyOk=false;
+function render(lang) {
+  const ru = lang === 'ru';
+  const t = (russian, english) => ru ? russian : english;
+  const locale = t('ru-RU','en-US');
+  const months = t(['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'],
+                   ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']);
+  const full = day => new Date(day).toLocaleDateString(locale,{day:'numeric',month:'long',timeZone:'UTC'});
+  const dated = day => new Date(day).toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  const short = day => ru ? day.slice(8,10)+'.'+day.slice(5,7) : months[+day.slice(5,7)-1]+' '+(+day.slice(8,10));
+  const period = (a,b,format=full) => !b || a === b ? format(a) : format(a)+' — '+format(b);
+  const missing = t('Нет данных','No data');
+  document.documentElement.lang=lang;
+  for(const code of ['en','ru']) $(code).setAttribute('aria-pressed', String(lang===code));
+  for(const id of ['notice','best-text','medals','table']) $(id).replaceChildren();
+  $('language').setAttribute('aria-label',t('Язык','Language'));
+  $('chart').setAttribute('aria-label',t('Место в мировом рейтинге по датам. Выше — лучше.','Global rank over time. Higher is better.'));
+  $('calendar').setAttribute('aria-label',t('Число сабмитов по дням','Daily submission counts'));
+  $('toggle').setAttribute('aria-label',t('Статус сабмитов','Submission status'));
+  put('download-png', t('Скачать PNG','Download PNG'));
+  put('peak-label', t('Пик мирового рейтинга','Peak global rank'));
+  put('streak-label', t('Дней подряд','Longest streak (days)'));
+  put('calendar-label',t('Календарь сабмитов','Submission calendar'));
+  put('all',t('Все попытки','All attempts'));
+  put('ok',t('Успешные','Successful'));
+  put('best-label', t('Лучший финиш','Best finish'));
+  put('medal-label',t('Медали в соревнованиях','Competition medals'));
+  put('competition-col',t('Соревнование','Competition'));
+  put('submissions-col',t('Личные сабмиты','Personal submissions'));
+  put('finish-col',t('Финиш и дедлайн','Finish and deadline'));
+  put('period',period(d.start,d.end)+' · UTC');
+  (t(d.warnings,d.warnings_en ?? d.warnings) || []).forEach(w => append($('notice'),'p',w));
+  put('active',d.visit_days ?? (d.active_days===null?'—':(d.activity_limited?'≥ ':'')+d.active_days));
+  put('active-label',d.visit_days !== null ? t('Дней с визитами','Days visited') : t('Дней активности','Active days'));
+  put('active-note',d.visit_days !== null ? t('По истории браузера','From browser history') : t('Действия в Kaggle','Activity on Kaggle'));
+  put('contests',d.entered_with_submissions ?? d.finished?.length ?? '—');
+  put('contests-label',own ? t('Соревнований','Competitions') : t('С финишем','Ranked finishes'));
+  put('contests-note',own ? t('С личными сабмитами','With personal submissions') : t('По году дедлайна','By deadline year'));
+  put('method', own ? t('Все даты в UTC. Серия считается по дням с личными отправками в любых соревнованиях. «Все попытки» включает ошибки, «Успешные» учитывает только статус COMPLETE.',
+    'All dates are in UTC. A streak counts consecutive days with personal submissions across competitions. “All attempts” includes errors. “Successful” counts only submissions marked COMPLETE.') :
+    t('Все даты в UTC. Сабмиты и серии рассчитаны по доступной части публичного календаря Kaggle.',
+      'All dates are in UTC. Submission counts and streaks use the available portion of the public Kaggle calendar.'));
+  put('visit-note',t('Активность включает сабмиты, публикации и обсуждения. ','Activity includes submissions, posts and discussions. ')+(d.visit_days === null ?
+    t('Kaggle не показывает простые визиты без действий.','Kaggle does not record passive visits in the activity calendar.') :
+    t('Визиты учитывают только сохранившиеся записи из указанных браузеров.','Visit counts cover only the history retained by the selected browsers.')));
+  put('rank-source',t('Рейтинг показан по датам из истории Competitions. Места и медали взяты из профиля за год дедлайна соревнования. Командный финиш учитывается и без личной отправки.',
+    'The chart uses available dates from the Competitions ranking history. Finishes and medals use the competition deadline year. Team finishes count even without a personal submission.'));
+  put('peak', r.peak ? '#'+r.peak.rank : '—');
+  put('peak-day', r.peak ? full(r.peak.day)+' · Competitions' : missing);
+  if (r.peak) $('peak').style.fontSize = 'clamp(46px,' + (36/(String(r.peak.rank).length+1)) + 'vw,'+Math.floor(410/(String(r.peak.rank).length+1))+'px)';
+  const current = r.current && r.current !== r.last?.rank ? t('В шапке профиля сейчас #','Current profile rank #')+r.current+'.' : '';
+  const delta = r.first && r.first.rank-r.last.rank;
+  const noun = t({one:'место',few:'места',many:'мест',other:'мест'}[new Intl.PluralRules('ru').select(Math.abs(delta))],Math.abs(delta)===1?'place':'places');
+  const rankNote = (delta ? (delta>0 ? t('Подъём на ','Up ') : t('Снижение на ','Down '))+Math.abs(delta)+' '+noun+t(' за период. ','. ') : '') + current;
+  put('rank-note',rankNote);
+  if(r.first) {
+    put('rank', '#'+r.first.rank + (r.first.day === r.last.day ? '' : ' → #'+r.last.rank));
+    put('rank-period',period(r.first.day,r.last.day,short));
+  } else put('rank',missing);
+  function track(el, max, show, reset) {
+    let pos = max;
+    el.onkeydown = e => {
+      if (e.key === 'Escape') { reset(); return; }
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault();
+      pos = e.key === 'Home' ? 0 : e.key === 'End' ? max : Math.min(max,Math.max(0,pos+(e.key==='ArrowRight'?1:-1)));
+      show(pos);
+    };
+    el.onpointerleave = el.onblur = reset;
+  }
+  function chart(){
+    const el = $('chart'), points = r.series;
+    if (!points.length) return;
+    const width = Math.max(el.clientWidth,280), h = 144, x0 = 44, y0 = 13;
+    el.replaceChildren();
+    el.setAttribute('viewBox','0 0 '+width+' '+h);
+    const lo = r.peak.rank, hi = Math.max(...points.map(p=>p.rank));
+    const end = Math.max(1,dayIndex(d.end));
+    const x = day => x0 + dayIndex(day)*(width-x0-7)/end;
+    const y = rank => hi===lo ? 62 : y0+(rank-lo)*96/(hi-lo);
+    for (const mark of new Set([lo,Math.round((lo+hi)/2),hi])) {
+      svg(el,'line',{x1:x0,x2:width,y1:y(mark),y2:y(mark),stroke:'#3c4659','stroke-dasharray':'3 4'});
+      label(el,0,y(mark)+4,mark,11);
+    }
+    const step = Math.max(1,Math.ceil((end/30)*46/(width-x0)));
+    for(let m=0;m<12;m+=step){
+      const pos = x(dayName((Date.UTC(year,m,1)-jan)/daily));
+      if (pos<width-16) label(el,pos-3,h-7,months[m],11);
+    }
+    svg(el,'polyline',{points:points.map(p=>x(p.day)+','+y(p.rank)).join(' '),fill:'none',stroke:'#64ceff','stroke-width':2.6,'stroke-linejoin':'round'});
+    for (const p of [r.first,r.last,r.peak]) svg(el,'circle',{cx:x(p.day),cy:y(p.rank),r:4.5,fill:p.day===r.peak.day?'#c3fa69':'#64ceff',stroke:'#1a1f2b','stroke-width':1.5});
+    const dot=svg(el,'circle',{r:5,fill:'white',visibility:'hidden'});
+    function show(i){
+      const p=points[i];
+      dot.setAttribute('cx',x(p.day)); dot.setAttribute('cy',y(p.rank)); dot.setAttribute('visibility','visible');
+      put('rank-note',full(p.day)+' · #'+p.rank+t(' в мире',' worldwide'));
+    }
+    el.onpointermove=e=>{
+      const mouse=e.clientX-el.getBoundingClientRect().left;
+      let i=0;
+      while(i+1<points.length && mouse>(x(points[i].day)+x(points[i+1].day))/2) i++;
+      show(i);
+    };
+    track(el,points.length-1,show,()=>{dot.setAttribute('visibility','hidden');put('rank-note',rankNote)});
+  }
+  function calendar(){
+    if (!d.streak) {
+      $('calendar-section').hidden=true;
+      put('total','—'); put('streak','—'); put('total-label',t('Сабмитов','Submissions'));
+      put('total-note',missing); put('streak-note',missing);
+      return;
+    }
+    const el=$('calendar'), counts=onlyOk?d.successful:d.submissions, streak=onlyOk?d.successful_streak:d.streak;
+    const days=Object.keys(counts);
+    const note=own ? t('Личные попытки по дням · UTC','Personal submissions by day · UTC') : t('Публичный календарь · UTC','Public calendar · UTC');
+    const prefix=d.submissions_limited?'≥ ':'';
+    put('total',prefix+Object.values(counts).reduce((a,b)=>a+b,0));
+    put('total-label',onlyOk?t('Успешных сабмитов','Successful submissions'):t('Сабмитов','Submissions'));
+    put('total-note',t('Дней с отправками · ','Submission days · ')+days.length);
+    put('streak',prefix+streak.days);
+    put('streak-note',streak.days?period(streak.start,streak.end):t('Нет серии','No streak'));
+    put('calendar-note',note);
+    $('all').setAttribute('aria-pressed',String(!onlyOk));
+    $('ok').setAttribute('aria-pressed',String(onlyOk));
+    const n=dayIndex(d.end), offset=(new Date(jan).getUTCDay()+6)%7;
+    const cols=el.clientWidth<590?27:54, w=cols*17+30;
+    const h=156*Math.ceil((n+offset+1)/(7*cols));
+    el.replaceChildren();
+    el.setAttribute('viewBox','0 0 '+w+' '+h);
+    for(let y=0;y<h;y+=156) {
+      t(['пн','ср','пт'],['Mon','Wed','Fri']).forEach((text,i)=>label(el,0,y+35+i*34,text,11));
+    }
+    const show=i=>put('calendar-note',full(dayName(i))+t(' · сабмитов ',' · submissions ')+(counts[dayName(i)]??0));
+    let prev=-40;
+    for(let i=0;i<=n;i++){
+      const day=dayName(i), col=Math.floor((i+offset)/7), row=(i+offset)%7;
+      const x=27+(col%cols)*17,y0=Math.floor(col/cols)*156,y=y0+24+row*17;
+      if(day.endsWith('-01') && col-prev>=3) {label(el,x,y0+14,months[+day.slice(5,7)-1]);prev=col;}
+      const count=counts[day]??0, level=count===0?0:count===1?1:count===2?2:count<5?3:4;
+      const cell=svg(el,'rect',{x,y,width:14,height:14,rx:3,fill:colors[level]});
+      if(count) svg(el,'circle',{cx:x+7,cy:y+7,r:level*0.7,fill:level>=3?'#17384a':'#dff4ff','pointer-events':'none'});
+      cell.onpointerenter=()=>show(i);
+    }
+    track(el,n,show,()=>put('calendar-note',note));
+  }
+  $('all').onclick=()=>{onlyOk=false;calendar()};
+  $('ok').onclick=()=>{onlyOk=true;calendar()};
+  chart();calendar();
+  window.onresize=()=>{chart();calendar()};
+  const best=d.best_finish;
+  if(best){
+    put('best-rank','#'+best.rank);
+    if(best.teams) append($('best-rank'),'small',t(' из ',' of ')+best.teams);
+    link($('best-text'),best);
+    const teamOnly=own && d.contests.some(row=>row.slug===best.slug && !row.count && row.teammates);
+    append($('best-text'),'p',(teamOnly?t('Командный результат · ','Team finish · '):'')+full(best.deadline));
+    if(teamOnly) append($('best-text'),'p',t('За этот период личных сабмитов не было.','No personal submissions in this period.'));
+  } else put('best-text',t('Нет доступных результатов','No results available'));
+  const medals={GOLD:[t('Золото','Gold'),'#f6d777'],SILVER:[t('Серебро','Silver'),'#d7e3f5'],BRONZE:[t('Бронза','Bronze'),'#e69e71']};
+  put('medal-count', d.medals ? Object.entries(medals).map(([k,[label]])=>label+' '+d.medal_counts[k]).join('   ·   ') : missing);
+  for(const item of d.medals||[]){
+    const row=append($('medals'),'div',''), [name,color]=medals[item.medal];
+    row.className='medal';
+    const icon=svg(row,'svg',{viewBox:'0 0 24 28',role:'img','aria-label':name});
+    svg(icon,'title',{},name);
+    svg(icon,'path',{d:'M3 1h6l5 10H8zM21 1h-6l-5 10h6z',fill:color,opacity:.7});
+    svg(icon,'circle',{cx:12,cy:17,r:9,fill:color});
+    svg(icon,'text',{x:12,y:20,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#171b23'},name[0]);
+    link(row,item);
+    append(row,'strong','#'+item.rank);
+  }
+  const results=new Map((d.finished||[]).map(item=>[item.slug,item]));
+  const attempts=new Map((d.contests||[]).map(item=>[item.slug,item]));
+  const all = new Set([...results.keys(),...attempts.keys()]);
+  $('details').hidden=!all.size;
+  put('summary',t('Соревнования за год','Competitions this year')+(d.finished?t(' · с итоговым местом ',' · ranked finishes ')+d.finished.length:'')+(own?t(' · с учётом сабмитов команды ',' · including team submissions ')+d.including_teammates:''));
+  put('detail-note',own ? t('Даты под числом сабмитов показывают первую и последнюю личную отправку за период. Финиш показан, только если дедлайн попал в этот период.',
+    'Submission dates show the first and last personal attempts in this period. Finishes appear only for deadlines within the period.') :
+    t('В публичном режиме видны места по году дедлайна. Число личных сабмитов по каждому соревнованию недоступно.',
+      'Public mode shows finishes by deadline year. Personal submission counts by competition are unavailable.'));
+  for(const slug of all){
+    const row=append($('table'),'tr',''), result=results.get(slug), submissions=attempts.get(slug);
+    link(append(row,'td',''),result||submissions);
+    const count=append(row,'td',own?(submissions?.count??(d.submissions_limited?'—':0)):'—');
+    if(own && submissions?.first_day) append(count,'small',period(submissions.first_day,submissions.last_day,dated));
+    const finish=append(row,'td',result?'#'+result.rank+(result.teams?' / '+result.teams:''):'—');
+    if(result) append(finish,'small',dated(result.deadline));
+  }
+}
+$('ru').onclick=()=>render('ru');
+$('en').onclick=()=>render('en');
+render(['en','ru'].includes(d.language) ? d.language : (/^ru\b/i.test(navigator.language)?'ru':'en'));
+</script>
+<script>/*__SHARE_SCRIPT__*/</script>
+</html>
