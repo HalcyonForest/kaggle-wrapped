@@ -278,6 +278,13 @@ class WrappedTests(unittest.TestCase):
             self.assertNotIn(report["title"], html.read_text(encoding="utf-8"))
             self.assertEqual(json.loads(data.read_text(encoding="utf-8")), report)
 
+    def test_creator_link_is_separate_from_report_owner(self):
+        template = wrapped.report_template()
+        self.assertIn('href="https://x.com/mistyotter_AI"', template)
+        self.assertIn('<span>@mistyotter_AI</span>', template)
+        self.assertIn('id="user"', template)
+        self.assertIn('drawCredit(g);', template)
+
     def test_standalone_file_offline_has_the_same_templates_and_no_local_imports(self):
         data = wrapped.summarize("sample", "2020-01-01", "2020-12-31", {}, [],
                                  [dict(date="2020-01-03", totalSubmissionsCount=1)], [], None, None, [])

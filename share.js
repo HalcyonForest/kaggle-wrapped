@@ -83,6 +83,19 @@
   const mountain = document.getElementById('summit');
   summit(mountain);
 
+  function drawCredit(g) {
+    const credit = document.getElementById('creator');
+    const handle = credit.querySelector('span').textContent;
+    g.save();
+    g.fillStyle = muted;
+    g.font = '24px Arial, sans-serif';
+    g.textAlign = 'right';
+    g.fillText(handle, 1020, 1325);
+    g.translate(1020 - g.measureText(handle).width - 32, 1305);
+    g.fill(new Path2D(credit.querySelector('path').getAttribute('d')), 'evenodd');
+    g.restore();
+  }
+
   function card() {
     const ru = document.documentElement.lang === 'ru';
     const t = (rus, eng) => ru ? rus : eng;
@@ -207,22 +220,23 @@
     box(60,1158,960,2);
     const best=d.best_finish;
     const team=own && best && d.contests?.some(p=>p.slug===best.slug && !p.count && p.teammates);
-    label(team?t('Лучший финиш команды','Best team finish'):t('Лучший финиш','Best finish'),60,1206,494);
+    label(team?t('Лучший финиш команды','Best team finish'):t('Лучший финиш','Best finish'),60,1199,494);
     if (best) {
       const pct = ru ? best.percent_label.replace('.',',') : best.percent_label;
-      text(t('Топ ','Top ')+pct,58,1262,46,254,'bold');
-      text('#'+best.rank+' / '+best.teams,329,1261,32,239,'normal',muted);
+      text(t('Топ ','Top ')+pct,58,1252,46,254,'bold');
+      text('#'+best.rank+' / '+best.teams,329,1251,32,239,'normal',muted);
       let title=best.title;
       g.font='26px '+sans;
       while(g.measureText(title+'…').width>510) title=title.slice(0,-1);
-      text(title+(title===best.title?'':'…'),60,1299,26,510);
+      text(title+(title===best.title?'':'…'),60,1289,26,510);
     } else text('—',57,1264,55,480,'bold');
     const medals=[['GOLD',t('Золото','Gold')],['SILVER',t('Серебро','Silver')],['BRONZE',t('Бронза','Bronze')]];
     medals.forEach(([key,name],i)=>{
       const x=655+149*i;
-      text(count(d.medal_counts?.[key]),x,1253,58,125,'bold',ink,'center');
-      text(name,x,1295,26,120,'normal',muted,'center');
+      text(count(d.medal_counts?.[key]),x,1239,58,125,'bold',ink,'center');
+      text(name,x,1281,26,120,'normal',muted,'center');
     });
+    drawCredit(g);
     return c;
   }
 
