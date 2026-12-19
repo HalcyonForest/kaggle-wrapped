@@ -280,8 +280,8 @@ class WrappedTests(unittest.TestCase):
 
     def test_creator_link_is_separate_from_report_owner(self):
         template = wrapped.report_template()
-        self.assertIn('href="https://x.com/mistyotter_AI"', template)
-        self.assertIn('<span>@mistyotter_AI</span>', template)
+        self.assertIn('href="https://x.com/mistyotter_ai"', template)
+        self.assertIn('<span>@mistyotter_ai</span>', template)
         self.assertIn('id="user"', template)
         self.assertIn('drawCredit(g);', template)
 
