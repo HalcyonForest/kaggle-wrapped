@@ -42,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def post(method: str, body: dict, auth: str = "") -> dict:
+def post(method: str, body: dict, auth: str = "", *, deadline=None) -> dict:
     """Only authenticated calls go to api.kaggle.com. Web profile calls are anonymous."""
     headers = {"Content-Type": "application/json", "Accept-Encoding": "gzip",
                "User-Agent": "KaggleWrapped/1.0"}
@@ -50,8 +50,11 @@ def post(method: str, body: dict, auth: str = "") -> dict:
         headers["Authorization"] = auth
     request = Request((API if auth else WEB) + method, json.dumps(body).encode(), headers)
     for attempt in range(3):
+        timeout = 25 if deadline is None else min(25, deadline - time.monotonic())
+        if timeout <= 0:
+            raise KaggleError("Digital Twin search timed out.")
         try:
-            with build_opener(NoRedirect).open(request, timeout=25) as response:
+            with build_opener(NoRedirect).open(request, timeout=timeout) as response:
                 raw = response.read()
                 if response.headers.get("Content-Encoding") == "gzip":
                     raw = gzip.decompress(raw)
@@ -103,12 +106,12 @@ def token_identity(token: str) -> tuple[str, str]:
     return identity["username"], auth
 
 
-def pages(method: str, body: dict, field: str, auth: str = ""):
+def pages(method: str, body: dict, field: str, auth: str = "", *, deadline=None):
     """Search and submissions use opaque page tokens, unlike ListCompetitions."""
     token = ""
     seen = set()
     while True:
-        data = post(method, {**body, "pageToken": token}, auth)
+        data = post(method, {**body, "pageToken": token}, auth, deadline=deadline)
         if field == "documents" and field not in data and (
                 data.get("totalDocuments") or data.keys() - {"nextPageToken", "totalDocuments"}):
             raise KaggleError(f"{method} returned an unexpected response.")
@@ -176,7 +179,7 @@ def submissions(slug: str, username: str, auth: str, start: str, end: str) -> di
     return dict(attempts=own, successful=complete, teammates=others, unknown=unknown)
 
 
-def profile_results(user_id: int) -> list[dict]:
+def profile_results(user_id: int, *, deadline=None) -> list[dict]:
     # The profile list has the team's result and the actual medal. userRank from
     # ListCompetitions alone cannot distinguish a provisional from a final rank.
     body = {
@@ -187,7 +190,7 @@ def profile_results(user_id: int) -> list[dict]:
         "competitionsOrderBy": "SEARCH_COMPETITIONS_ORDER_BY_DEADLINE",
     }
     results = {}
-    for row in pages("search.SearchContentService/ListSearchContent", body, "documents"):
+    for row in pages("search.SearchContentService/ListSearchContent", body, "documents", deadline=deadline):
         info = row["competitionDocument"]
         if info.get("participantUserId") != user_id:
             raise KaggleError("Kaggle не подтвердил участника в результатах.")
@@ -364,7 +367,152 @@ def summarize(username, start, end, profile, history, activities, results, perso
     }
 
 
-def collect(username: str, auth: str, year: int, visits: int | None, language: str = "ru") -> dict:
+# Keep the public search bounded. Never send account credentials to profile or leaderboard calls.
+TWIN_BOARDS = 16
+TWIN_PROFILES = 12
+TWIN_ERRORS = (KaggleError, OSError, KeyError, TypeError, AttributeError, ValueError, IndexError)
+
+
+def positive_rank(value):
+    return value if type(value) is int and value > 0 else None
+
+
+def twin_board(contest, username, deadline):
+    """Keep only final positions, public handles and teammates for one contest."""
+    board = post("competitions.LeaderboardService/GetLeaderboard",
+                 {"competitionId": contest["id"]}, deadline=deadline)
+    ranks = {r["teamId"]: r for r in board["privateLeaderboard"] if positive_rank(r.get("rank"))}
+    members = {}
+    for team in board["teams"]:
+        team_id = team.get("teamId")
+        if not team_id or team_id not in ranks:
+            continue
+        for member in team["teamMembers"]:
+            handle = member.get("userName", "")
+            if not member.get("progressionOptOut") and re.fullmatch(r"[a-zA-Z0-9_-]+", handle):
+                members[handle.casefold()] = team_id
+    owner = members.get(username.casefold())
+    if not owner:
+        raise KaggleError("Could not verify the participant on this leaderboard.")
+    mates = {name for name, team in members.items() if team == owner}
+    positions = {name: (abs(ranks[team]["rank"] - ranks[owner]["rank"]) / len(ranks),
+                        ranks[team].get("medal")) for name, team in members.items() if team != owner}
+    return mates, positions
+
+
+def twin_shortlist(boards, medals):
+    # Mix maximum overlap with similar finishes so prolific entrants don't take every slot.
+    teammates = set()
+    entrants = {}
+    for mates, positions in boards:
+        teammates.update(mates)
+        for name, result in positions.items():
+            entrants.setdefault(name, []).append(result)
+    eligible = [name for name, rows in entrants.items() if len(rows) >= 2 and name not in teammates]
+
+    def distance(name):
+        rows = entrants[name]
+        counts = Counter(m for _, m in rows if m in MEDALS)
+        medal_gap = sum(abs(counts[m] - medals[m]) for m in MEDALS)
+        return sum(delta for delta, _ in rows) + .28 * (len(boards) - len(rows)) + .15 * medal_gap
+
+    by_result = sorted(eligible, key=lambda u: (distance(u), u))
+    by_overlap = sorted(by_result, key=lambda u: -len(entrants[u]))
+    return list(dict.fromkeys(by_overlap[:TWIN_PROFILES // 2] + by_result))[:TWIN_PROFILES]
+
+
+def twin_similarity(left, right, ranks):
+    common = left.keys() & right.keys()
+    if len(common) < 2:
+        return None
+    medals = [{m: sum(r["medal"] == m for r in rows.values()) for m in MEDALS}
+              for rows in (left, right)]
+    weight = 60
+    points = 60 * len(common) / len(left.keys() | right.keys())
+    if all(ranks):
+        weight += 25
+        points += 25 * min(ranks) / max(ranks)
+    total = sum(sum(counts.values()) for counts in medals)
+    if total:
+        weight += 15
+        points += 15 * 2 * sum(min(medals[0][m], medals[1][m]) for m in MEDALS) / total
+
+    def common_medal(slug):
+        m = left[slug]["medal"]
+        return m if m in MEDALS and m == right[slug]["medal"] else None
+
+    # Favor a shared medal, then the smallest difference in finishing positions.
+    slug = min(common, key=lambda s: (not common_medal(s), abs(left[s]["rank"] - right[s]["rank"]), s))
+    highlight = dict(title=left[slug]["title"], slug=slug, medal=common_medal(slug),
+                     ranks=[left[slug]["rank"], right[slug]["rank"]])
+    return dict(shared=len(common), score=points / weight, ranks=ranks, medals=medals,
+                finishes=[len(left), len(right)], highlight=highlight)
+
+
+def find_twin(data, profile):
+    if profile.get("progressionOptOut"):
+        return dict(status="unavailable", reason="opted_out")
+    if data["finished"] is None:
+        return dict(status="unavailable", reason="missing_results")
+    left = {r["slug"]: r for r in data["finished"] if positive_rank(r["rank"])}
+    if len(left) < 2:
+        return dict(status="unavailable", reason="too_few")
+    start, end = data["start"], data["end"]
+    current = end == datetime.now(timezone.utc).date().isoformat()
+    ranking = data["ranking"]
+    rank = positive_rank(ranking["current"] if current else (ranking["last"] or {}).get("rank"))
+    contests = sorted(left.values(), key=lambda c: (not c["medal"], c["deadline"], c["slug"]))
+    deadline = time.monotonic() + 180
+    board_deadline = deadline - 95  # Reserve time for the shortlisted profiles.
+
+    def fetch_board(contest):
+        return twin_board(contest, data["username"], board_deadline)
+
+    def compare(name):
+        other = post("users.ProfileService/GetProfile", {"userName": name}, deadline=deadline)
+        if (other.get("progressionOptOut") or not other.get("userId") or
+                other["userId"] == profile["userId"] or other["userName"].casefold() != name):
+            return None
+        uid = other["userId"]
+        if current:
+            other_rank = next((s.get("rankCurrent") for s in other.get("achievementSummaries", [])
+                               if s.get("summaryType") == "USER_ACHIEVEMENT_TYPE_COMPETITIONS"), None)
+        else:
+            history = post("users.RankingService/GetUserRankingHistory", {"userId": uid}, deadline=deadline)
+            last = ranking_series(history.get("rankingPositions", []), start, end)["last"]
+            other_rank = last and last["rank"]
+        right = {r["slug"]: r for r in profile_results(uid, deadline=deadline)
+                 if start <= r["deadline"] <= end and positive_rank(r["rank"])}
+        match = twin_similarity(left, right, [rank, positive_rank(other_rank)])
+        if match:
+            return dict(username=other["userName"], **match)
+        return None
+
+    def batch(fn, items):
+        results, failures = [], 0
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [pool.submit(fn, item) for item in items]
+            for future in futures:
+                try:
+                    result = future.result()
+                    if result:
+                        results.append(result)
+                except TWIN_ERRORS:
+                    failures += 1
+        return results, failures
+
+    boards, missed = batch(fetch_board, contests[:TWIN_BOARDS])
+    shortlist = twin_shortlist(boards, data["medal_counts"])
+    matches, errors = batch(compare, shortlist)
+    if not matches:
+        return dict(status="unavailable", reason="network" if missed or errors else "no_match")
+    best = min(matches, key=lambda r: (-r["score"], -r["shared"], r["username"].casefold()))
+    return dict(status="matched", candidates=len(matches), boards=len(boards), available=len(left),
+                attempted=len(shortlist), **best)
+
+
+def collect(username: str, auth: str, year: int, visits: int | None, language: str = "ru", *,
+            twin=True, on_wrapped=None) -> dict:
     if not auth:
         username = re.sub(r"^https?://(?:www\.)?kaggle\.com/", "", username.strip(), flags=re.I)
         username = username.rstrip("/").removeprefix("@")
@@ -408,6 +556,13 @@ def collect(username: str, auth: str, year: int, visits: int | None, language: s
         personal = personal_stats(auth, username, start, end, warnings)
     data = summarize(username, start, end, profile, history, activities, results, personal, visits, warnings)
     data["language"] = language
+    if on_wrapped:
+        on_wrapped(data)
+    if twin:
+        try:
+            data["twin"] = find_twin(data, profile)
+        except TWIN_ERRORS:
+            data["twin"] = dict(status="unavailable", reason="network")
     return data
 
 
@@ -499,7 +654,7 @@ def write_report(data: dict, directory: Path) -> tuple[Path, Path]:
     return html_path, json_path
 
 
-def export_png(html: Path) -> Path | None:
+def export_png(html: Path, *, twin=False) -> Path | None:
     """Use the same offline canvas as the download button, with a fresh browser profile."""
     browsers = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge",
                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -513,7 +668,8 @@ def export_png(html: Path) -> Path | None:
         with tempfile.TemporaryDirectory() as profile:
             result = subprocess.run(
                 [browser, "--headless", "--disable-background-networking", "--no-first-run",
-                 f"--user-data-dir={profile}", "--dump-dom", html.resolve().as_uri() + "#export-png"],
+                 f"--user-data-dir={profile}", "--dump-dom",
+                 html.resolve().as_uri() + ("#export-twin" if twin else "#export-png")],
                 capture_output=True, timeout=35)
         found = re.search(rb"data:image/png;base64,([A-Za-z0-9+/=]+)", result.stdout)
         if result.returncode or not found:
@@ -521,7 +677,7 @@ def export_png(html: Path) -> Path | None:
         image = base64.b64decode(found[1], validate=True)
         if not image.startswith(b"\x89PNG\r\n\x1a\n"):
             return None
-        target = html.with_suffix(".png")
+        target = html.with_name(html.stem + "-twin.png") if twin else html.with_suffix(".png")
         target.write_bytes(image)
         return target
     except (OSError, subprocess.TimeoutExpired, ValueError):
@@ -534,6 +690,7 @@ def main():
     parser.add_argument("--year", type=int, help="год, по умолчанию текущий или из JSON")
     parser.add_argument("--lang", choices=("ru", "en"), help="язык HTML и PNG")
     parser.add_argument("--png", action="store_true", help="также сохранить карточку через установленный Chrome")
+    parser.add_argument("--wrapped-only", action="store_true", help="Skip Digital Twin and generate only Wrapped.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--user", help="публичный профиль, без чтения ключей и личной истории сабмитов")
     source.add_argument("--from-json", type=Path, metavar="FILE", help="собрать отчёт офлайн из JSON Kaggle Wrapped")
@@ -541,6 +698,28 @@ def main():
                         help="файл истории Chrome, Firefox или Safari для подсчёта визитов. Можно несколько")
     parser.add_argument("--out", type=Path, default=HERE / "reports", help="каталог для HTML и JSON")
     args = parser.parse_args()
+    output = args.out.expanduser()
+
+    def save_card(html, twin):
+        if not args.png:
+            return
+        path = export_png(html, twin=twin)
+        if path:
+            print(path.resolve(), flush=True)
+        else:
+            label = "Digital Twin" if twin else "Wrapped"
+            print(f"{label} PNG · Открой HTML для скачивания. Download from the HTML report.")
+
+    def save_wrapped(data):
+        print_report(data)
+        html, summary = write_report(data, output)
+        print(html.resolve(), flush=True)
+        print(summary.resolve(), flush=True)
+        save_card(html, False)
+        if not args.wrapped_only and not args.from_json and len(data["finished"] or []) >= 2:
+            print("Searching public leaderboards for your Digital Twin…", flush=True)
+        return html
+
     if args.year is not None and not 2010 <= args.year <= today.year:
         parser.error(f"Укажи год от 2010 до {today.year}.")
     try:
@@ -548,8 +727,13 @@ def main():
             if args.history:
                 parser.error("--history можно добавить только при загрузке данных с Kaggle.")
             data = read_report(args.from_json.expanduser(), args.year)
+            if args.wrapped_only and "twin" in data:
+                if args.from_json.expanduser().resolve().parent == output.resolve():
+                    output = output / "wrapped-only"
+                data.pop("twin")
             if args.lang:
                 data["language"] = args.lang
+            html = save_wrapped(data)
         else:
             year = args.year or today.year
             username, auth = (args.user, "") if args.user is not None else credentials()
@@ -560,17 +744,19 @@ def main():
                 for path in args.history:
                     visited.update(visit_days(path, year))
                 visits = sum(day <= today.isoformat() for day in visited)
-            data = collect(username, auth, year, visits, args.lang or "ru")
-        print_report(data)
-        html, summary = write_report(data, args.out.expanduser())
-        for path in (html, summary):
-            print(path.resolve())
-        if args.png:
-            card = export_png(html)
-            if card:
-                print(card.resolve())
+            data = collect(username, auth, year, visits, args.lang or "ru",
+                           twin=not args.wrapped_only, on_wrapped=save_wrapped)
+        twin = data.get("twin")
+        if twin:
+            # The first card is already on disk even if the public search stalls.
+            if not args.from_json:
+                html, _ = write_report(data, output)
+            if twin.get("status") == "matched":
+                print(f"Digital Twin · @{twin['username']} · {twin['shared']} shared competitions · "
+                      f"{twin['candidates']} candidates")
+                save_card(html, True)
             else:
-                print("PNG · Открой HTML и нажми «Скачать PNG». Open the HTML and click Download PNG.")
+                print("Digital Twin unavailable · " + twin["reason"])
     except (KaggleError, OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"Не удалось собрать отчёт. {exc}\n")
     except (KeyError, TypeError, AttributeError):

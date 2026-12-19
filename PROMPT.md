@@ -14,7 +14,9 @@ Use the built-in Sparse Signal template for every export. If the `sparse-signal-
 python3 kaggle_wrapped.py --user YOUR_HANDLE --year 2026 --lang en --png --out reports
 ```
 
-Read the generated JSON. Check the handle, `start`, `end`, `mode`, `warnings` and flags for partial data. Give the user the PNG and standalone HTML as files, plus a brief recap. If Chrome is unavailable, the HTML includes **Download PNG**. Never claim to have generated a file you cannot return.
+Read the generated JSON. Check the handle, `start`, `end`, `mode`, `warnings` and flags for partial data. By default one command generates Wrapped and searches for a Digital Twin. Allow a few minutes on a slow connection. Return the Wrapped PNG, the `-twin.png` when generated, the standalone HTML and a brief recap. If Chrome is unavailable, the HTML includes download buttons. Use `--wrapped-only` if the user requests only the standard card.
+
+When `twin.status` is `matched`, include `twin.username`, `twin.shared` and `twin.candidates`. Describe it as the closest match among the profiles compared. Do not call the similarity score a percentage. When unavailable, use `twin.reason` to explain why and return Wrapped. A saved JSON without a match can only regenerate Wrapped offline. Never claim to have generated a file you cannot return.
 
 Cover active days, global Competitions peak, best finish by the lowest rank divided by team count, medals by competition and deadline year, personal entries if known, longest daily submission streak and first/last dated ranks. Use actual UTC dates. A year in progress has no final rank yet. Use `ranking.peak` for the dated peak and `best_finish` for the best finish. Never substitute the first row of `finished` or a lifetime record. Rebuild older JSON with the current script to refresh the winner. If running code is impossible, compare the unrounded rank / teams ratios for valid counts and show the smallest as a percentage. Keep the current profile header rank separate. For public data, label the count as ranked finishes. Passive visits and personal entries may be unknown. Treat missing values as unknown and incomplete counts as lower bounds.
 

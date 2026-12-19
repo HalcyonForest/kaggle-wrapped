@@ -25,7 +25,12 @@ p,.hint,footer,td:last-child{color:var(--muted);font-size:14px}
 nav{gap:0;border:1px solid var(--muted)}
 button{font:600 13px/1.3 Arial,sans-serif;color:var(--ink);border:0;background:none;padding:9px 13px;cursor:pointer;white-space:nowrap}
 button[aria-pressed=true],#download-png{color:var(--paper);background:var(--ink)}
-#download-png{border:1px solid var(--ink)}
+#download-png,#download-twin{border:1px solid var(--ink)}
+#twin{border-top:1px solid var(--ink);padding:24px 0}
+#twin .row{flex-wrap:wrap}
+#twin-note{margin:12px 0 18px}
+#twin-link{overflow-wrap:anywhere}
+#twin-preview canvas{display:block;width:min(100%,520px);height:auto;margin:auto;border:1px solid var(--rule)}
 button:hover,#download-png:hover{color:var(--paper);background:var(--moss)}
 button:focus-visible,a:focus-visible,svg:focus-visible,summary:focus-visible{outline:2px solid var(--moss);outline-offset:3px}
 .hero{display:grid;grid-template-columns:45% 55%;align-items:center;padding-top:14px}
@@ -145,6 +150,12 @@ td,th{padding:8px 3px;overflow-wrap:anywhere}
   <div class="box" id="best"><h2 id="best-label"></h2><div class="result" id="best-rank"></div><div id="best-text"></div></div>
   <div class="box"><h2 id="medal-label"></h2><p id="medal-count"></p><div id="medals"></div></div>
 </section>
+<section id="twin" hidden>
+  <div class="row"><h2><span id="twin-label"></span> <a id="twin-link"></a></h2>
+    <button id="download-twin"></button></div>
+  <p id="twin-note"></p>
+  <div id="twin-preview"></div>
+</section>
 <details id="details"><summary id="summary"></summary>
 <p id="detail-note"></p>
 <table><thead><tr><th id="competition-col"></th><th id="submissions-col"></th><th id="finish-col"></th></tr></thead><tbody id="table"></tbody></table>
@@ -234,6 +245,30 @@ function render(lang) {
   $('calendar').setAttribute('aria-label',t('Число сабмитов по дням','Daily submission counts'));
   $('toggle').setAttribute('aria-label',t('Статус сабмитов','Submission status'));
   put('download-png', t('Скачать PNG','Download PNG'));
+  if (d.twin) {
+    const m = d.twin, matched = m.status === 'matched';
+    $('twin').hidden = false;
+    put('twin-label', t('Твой цифровой двойник','Your Digital Twin'));
+    $('download-twin').hidden = !matched;
+    $('twin-link').hidden = !matched;
+    if (matched) {
+      put('download-twin', t('Скачать PNG','Download Twin PNG'));
+      put('twin-link','@'+m.username);
+      $('twin-link').href = 'https://www.kaggle.com/'+encodeURIComponent(m.username);
+      put('twin-note', t('Общих соревнований '+m.shared+'. Сравнили профилей '+m.candidates+'. ',
+        'Shared competitions '+m.shared+'. Profiles compared '+m.candidates+'. ')+
+        t('Выборка по доступным итоговым таблицам. ', 'Based on a sample of public leaderboards. ')+m.highlight.title+
+        ' · #'+m.highlight.ranks[0]+' / #'+m.highlight.ranks[1]+'.');
+    } else {
+      const reason = {
+        too_few:t('Нужны хотя бы два финиша с местом.','At least two ranked finishes are needed.'),
+        missing_results:t('Результаты профиля недоступны.','Public profile results are unavailable.'),
+        opted_out:t('Профиль отключил участие в рейтинге.','This profile opted out of progression.'),
+        network:t('Kaggle вернул неполные данные. Попробуй позже.','Kaggle returned incomplete data. Try again later.')
+      };
+      put('twin-note',reason[m.reason] || t('В выборке нет подходящего двойника.','No eligible match in this sample.'));
+    }
+  }
   put('peak-label', t('Пик мирового рейтинга','Peak global rank'));
   put('streak-label', t('Дней подряд','Longest streak (days)'));
   put('calendar-label',t('Календарь сабмитов','Submission calendar'));

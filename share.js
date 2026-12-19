@@ -96,7 +96,116 @@
     g.restore();
   }
 
-  function card() {
+  // Two ridgelines meet across a valley. The drawing is illustrative.
+  function valley(g,box){
+    let seed=8077;
+    const rand=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+    const j=()=>rand()+rand()+rand()-1.5;
+    const {sin,cos,min,round}=Math;
+    function dot(x,y,s,sq=false){
+      if(sq)g.fillRect(round(x),round(y),Math.ceil(s),Math.ceil(s));
+      else{g.beginPath();g.arc(x,y,s*.5,0,Math.PI*2);g.fill()}
+    }
+    g.save();
+    g.fillStyle=ink;
+    g.beginPath();g.rect(0,368,1080,415);g.clip();
+    function ridge(points,peak,dir,shade,base,far=false){
+      for(let i=1;i<points.length;i++){
+        const [x0,y0]=points[i-1],[x1,y1]=points[i];
+        for(let x=x0;x<x1;x+=.78){
+          const y=y0+(y1-y0)*(x-x0)/(x1-x0)+sin(x*.55)*1.8+1.6*cos(.27*x)+sin(x*.118)*1.5;
+          let side=x>peak, dark=dir>0?side:!side;
+          const slope=dir*(dark?.12:-.79)+.18*sin(.059*x)+.10*cos(.117*x);
+          for(let z=0;z+y<base;z+=.91){
+            const yy=y+z,xx=x+z*slope+sin(z/22)*8+3*sin(.042*x+z*.10)+1.4*cos(.45*z-.06*x)+j()*2;
+            const seam=sin(.125*xx+.055*yy+2*sin(.087*yy+xx*.035)+.9*cos(x*.3));
+            const slab=cos(.046*xx+.036*yy+sin(.044*yy)*2);
+            const edge=min(1,(base-yy)/80,(xx-points[0][0])/58,(points.at(-1)[0]-xx)/62);
+            const mass=dark?.49:.10;
+            const prob=shade*edge*(z<2?.92:mass+.19*seam+.22*slab+.19*sin(x*.36)+.1*cos(x*.63)-.16*z/(base-y));
+            if(rand()<prob)dot(xx,yy,.65+rand()*(far?1.35:dark?2.45:2),!far&&z>75&&rand()<.11)
+          }
+        }
+      }
+    }
+    ridge([[108,683],[283,641],[351,658],[399,632],[413,633],[464,592],[482,603],[505,580],[562,625],[584,617],[632,655],[667,646],[724,661],[822,634],[960,752]],505,1,.20,763,true);
+    ridge([[289,754],[463,691],[502,694],[588,645],[621,660],[667,619],[682,623],[720,595],[761,658],[832,708],[872,754]],667,-1,.28,780,true);
+    ridge([[-70,696],[20,628],[65,611],[82,616],[122,579],[154,587],[199,557],[211,556],[253,514],[276,509],[284,492],[310,489],[330,503],[342,532],[367,580],[381,581],[404,624],[433,651],[442,685],[492,730],[563,780]],306,1,1.22,775);
+    ridge([[538,768],[640,705],[676,679],[705,636],[716,631],[736,599],[756,594],[771,553],[787,538],[815,539],[831,559],[856,567],[881,586],[901,611],[953,627],[1002,680],[1020,678],[1143,741]],792,-1,1.04,775);
+    function hiker(x,y,dir,step,pose){
+      let sprite=['    ###    ','   ######  ','    ###    ','    ##     ',' ## ###    ','#######   #','########  #','#### ######','#### ###  #',' #####    #','  ####    #','  ####    #','  ## ##   #','  ##  #   #','  #   ##  #',' ##   ##  #',' ##   ##  #',' ###  ### #'];
+      if(pose)sprite.splice(4,6,'   ####    ','  ######   ',' #######  #',' #### ### #',' ####  ####','  ####    #');
+      sprite.forEach((s,r)=>[...s].forEach((v,k)=>{if(v==='#')box(x+dir*(k-5)*step,y-(sprite.length-r)*step,step,step)}));
+    }
+    hiker(298,491,1,4,false);
+    hiker(801,539,-1,4,true);
+    // Thin, broken trails narrow to the single point of contact.
+    for(let i=0;i<14;i++){
+      const a=18+j()*20,b=rand()*6.28,off=j()*60;
+      for(let x=336;x<766;x+=1.25){
+        let t=(x-336)/430;
+        let y=458+40*t+off*sin(t*Math.PI*2)+a*sin(4*Math.PI*t+b)*sin(Math.PI*t*2);
+        if(rand()<.24&&Math.abs(x-551)>22)dot(x+j(),y+j(),.8+rand()*1.8)
+      }
+    }
+    for(const [x,y,w,h,n] of [[382,553,51,60,388],[702,587,64,65,344],[458,486,65,43,86],[636,440,47,37,66],[255,698,197,54,211],[814,698,170,54,191]]){
+      for(let i=0;i<n;i++){
+        const dx=j()*w,u=x+dx,v=y+j()*h-dx*.29;
+        if(v<385||v>763||Math.abs(u-551)<24)continue;
+        dot(u,v,.6+rand()**5*6,rand()<.52);
+      }
+    }
+    for(const [x,y,s] of [[357,505,9],[389,526,6],[438,435,10],[487,509,6],[463,470,5],[502,451,4],[579,481,4],[611,524,8],[658,434,6],[706,556,10],[654,544,5],[760,577,7]])box(x,y,s,s);
+    box(537,464,28,28);box(540,467,22,22,signal);
+    g.restore();
+  }
+
+  function twinCard(g, box, text, t, ru, mono) {
+    const m = d.twin, h = m.highlight;
+    function fit(value, size, width) {
+      g.font = size+'px Arial, sans-serif';
+      if (g.measureText(value).width<=width) return value;
+      while(value.length && g.measureText(value+'…').width>width) value=value.slice(0,-1);
+      return value+'…';
+    }
+    text(t('Твой цифровой двойник','Your Digital Twin'),60,236,78,948,'italic',ink,'left','Georgia, serif');
+    g.letterSpacing='-4px';
+    text('@'+m.username,55,350,118,960,'bold');
+    g.letterSpacing='0px';
+    valley(g,box);
+    box(60,795,960,2);
+    const x = m.shared>=100 ? 296 : 233;
+    text(m.shared,54,915,130,x-70,'bold');
+    text(t('Общие соревнования','Competitions in common'),x,880,53,1020-x,'bold');
+    const medal = {GOLD:'золото',SILVER:'серебро',BRONZE:'бронзу'}[h.medal];
+    const note = medal ? t('Оба взяли '+medal+' · ','Both won '+h.medal.toLowerCase()+' · ')
+                       : t('Общий старт · ','Both competed in ');
+    const contest = h.title.split(/ [–—-] /)[0] || h.title;
+    text(fit(note+contest,33,1016-x),x+2,929,33,1016-x,'normal',muted);
+    box(60,966,960,2,rule);
+    const cols=[656,1019];
+    text(year,60,1020,31,264,'normal',muted,'left',mono);
+    [t('Ты','You'),'@'+m.username].forEach((name,i)=>text(name,cols[i],1020,36,330,'bold',ink,'right'));
+    const rows=[
+      [t('Мировой рейтинг','Global rank'),m.ranks.map(x=>x?'#'+x:'—')],
+      [t('Финиши с местом','Ranked finishes'),m.finishes],
+      [t('Золото / Серебро / Бронза','Gold / Silver / Bronze'),m.medals.map(x=>[x.GOLD,x.SILVER,x.BRONZE].join(' / '))],
+      [t('Место в этом турнире','Finish in that competition'),h.ranks.map(x=>'#'+x)]
+    ];
+    rows.forEach(([key,values],i)=>{
+      const y=1080+i*55;
+      g.font='bold 37px Arial, sans-serif';
+      const room = cols[0]-90-g.measureText(values[0]).width;
+      text(key,60,y,34,Math.min(445,room),'normal',muted);
+      values.forEach((value,k)=>text(value,cols[k],y,37,270,'bold',ink,'right'));
+    });
+    box(60,1276,960,2);
+    const when=new Date(d.end).toLocaleDateString(ru?'ru-RU':'en-GB',{timeZone:'UTC',day:'numeric', month:'short',year:'numeric'});
+    const scope=t('Кандидатов '+m.candidates+'  ·  Лидербордов ',m.candidates+' compared  ·  Leaderboards ');
+    text(scope+m.boards+'/'+m.available+'  ·  '+when,60,1325,25,715,'normal',muted);
+  }
+
+  function card(twin=false) {
     const ru = document.documentElement.lang === 'ru';
     const t = (rus, eng) => ru ? rus : eng;
     const own = d.mode === 'account', partial = d.submissions_limited;
@@ -128,6 +237,11 @@
     text(year,527,100,42,121,'normal',ink,'left',mono);
     text('@'+d.username,1020,98,32,350,'bold',ink,'right');
     box(60,139,960,2);
+    if (twin) {
+      twinCard(g, box, text, t, ru, mono);
+      drawCredit(g);
+      return c;
+    }
     const {peak,first,last,series} = d.ranking;
     if (d.ranking.top_percent) text(profileRank(ru),62,191,28,432,'bold');
     label(t('Пик мирового рейтинга','Peak global rank'),62,245,430);
@@ -240,17 +354,26 @@
     return c;
   }
 
-  if (location.hash === '#export-png') {
-    document.body.textContent = card().toDataURL('image/png');
+  const matched = d.twin?.status === 'matched';
+  if (location.hash === '#export-png' || (matched && location.hash === '#export-twin')) {
+    document.body.textContent = card(location.hash === '#export-twin').toDataURL('image/png');
     return;
   }
-  document.getElementById('download-png').addEventListener('click', () => {
-    card().toBlob(blob => {
+  function download(canvas, prefix) {
+    canvas.toBlob(blob => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'kaggle-wrapped-' + d.username + '-' + year + '.png';
+      a.download = prefix + d.username + '-' + year + '.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     }, 'image/png');
-  });
+  }
+  document.getElementById('download-png').onclick = () => download(card(), 'kaggle-wrapped-');
+  if (matched) {
+    const preview = document.getElementById('twin-preview');
+    const refresh = () => preview.replaceChildren(card(true));
+    document.getElementById('download-twin').onclick = () => download(preview.firstChild, 'digital-twin-');
+    document.getElementById('language').addEventListener('click', refresh);
+    refresh();
+  }
 })();

@@ -6,14 +6,14 @@
 THCqfNLccKYAC2WziVWkNPQgDry1CdhmEj
 ```
 
-Turn your year in Kaggle Competitions into a **1080 × 1350 PNG card** and an **interactive HTML report** with a rank chart, submission calendar, and competition results. All you need for a public report is your Kaggle username.
+One command creates **Kaggle Wrapped** and **Your Digital Twin**. Enter your Kaggle username to get a year in review and, when there is a match, a second card comparing you with another competitor. Both cards are 1080 × 1350. Public mode needs internet access and no API key.
 
 ## Paste this into ChatGPT, Codex, or another AI agent
 
 Replace `YOUR_HANDLE` with your Kaggle username. Use an agent that can run Python and reach Kaggle.
 
 ```text
-Create my Kaggle Wrapped for 2026. Use the built-in Sparse Signal design.
+Create both my Kaggle Wrapped and Your Digital Twin for 2026. Use the built-in Sparse Signal design.
 Download the complete script as kaggle_wrapped.py from
 https://github.com/HalcyonForest/kaggle-wrapped/releases/latest/download/kaggle_wrapped.py
 If the download fails, use the full repo at https://github.com/HalcyonForest/kaggle-wrapped.
@@ -22,7 +22,10 @@ Keep the generated design and statistics unchanged.
 Run this command with public data only:
 python3 kaggle_wrapped.py --user YOUR_HANDLE --year 2026 --lang en --png
 
-Send me the PNG card, interactive HTML report, and a short English recap.
+Return both PNG cards, the interactive HTML report and a short English recap.
+If twin.status is matched, mention the handle, number of shared competitions
+and number of profiles compared. Otherwise explain why the twin is missing.
+If PNG export fails, give me the HTML with its download buttons.
 Include active days, first and last recorded Competitions ranks, peak rank,
 best finish by lowest rank / teams percentage, medals, ranked finishes,
 and longest submission streak. Use the JSON best_finish and ranking.peak.
@@ -49,6 +52,9 @@ Use Python 3.10 or later. No extra packages are required. Download the standalon
 # Public profile. No credentials required.
 python3 kaggle_wrapped.py --user YOUR_HANDLE --year 2026 --lang en --png
 
+# Faster option for just the year in review.
+python3 kaggle_wrapped.py --user YOUR_HANDLE --year 2026 --lang en --png --wrapped-only
+
 # Your own account with Kaggle credentials configured locally.
 python3 kaggle_wrapped.py --year 2026 --lang en --png
 
@@ -60,7 +66,19 @@ Open the HTML file in `reports/` to explore your results offline. The green squa
 
 The same folder contains the JSON data. Public reports have a `-public` suffix. Running the same command again updates the files. Use `--out` to choose another folder.
 
-The `--png` flag uses an installed Chrome or Chromium browser to save the card. If automatic export is unavailable, open the HTML report and click **Download PNG**. The card counts all attempts. The successful submissions filter applies only to the interactive report.
+With `--png`, Chrome or Chromium saves `YOUR_HANDLE-2026-public.png` and, on a match, `YOUR_HANDLE-2026-public-twin.png`. Both download buttons are also in the HTML report when a match exists. The Wrapped card counts all attempts. The successful submissions filter applies only to the interactive report.
+
+## Your Digital Twin
+
+The default live command saves Wrapped first, then looks for a competitor with similar results and updates the same HTML and JSON files. Allow a few minutes on slow connections. It uses public profile data in both public and account modes.
+
+1. Find people on up to 16 final leaderboards from your ranked finishes in the selected UTC period. Prioritize medal finishes. Exclude yourself, teammates identified on those boards, and people who opted out of progression.
+2. Shortlist up to 12 people with at least two shared competitions. Some slots favor the most overlap, others favor similar finishing positions and medals.
+3. Compare each shortlisted profile's full set of available ranked finishes for that period. The score uses shared competitions divided by the union (60%), the ratio of the better rank to the worse rank (25%), and medal similarity by color (15%). Medal similarity is twice the matching medal count divided by both medal totals. Missing ranks and empty medal totals remove the respective term and the remaining weights are rescaled.
+
+Ranks use the current profile header for a live year and the last recorded Competitions rank within a past year. The card shows the closest match in the sample and the number of profiles compared. Results can change as Kaggle updates or if requests fail. Teammates from unchecked competitions may appear.
+
+If there are too few results or the search fails, Wrapped is still available. Check `twin.status` and `twin.reason` in the JSON. An offline rebuild uses only the saved match. Older exports without a match produce just Wrapped. When rebuilding a saved match with `--wrapped-only` in the same folder, the script writes to a `wrapped-only/` subfolder to preserve the original. Use a fresh output directory to keep earlier runs separate.
 
 ## How the numbers work
 
@@ -97,7 +115,7 @@ Review the HTML and JSON before sharing. They include your handle, activity date
 
 ## Data sources
 
-The script uses the [Kaggle API](https://github.com/Kaggle/kaggle-cli/blob/main/docs/competitions.md) to read account competitions and submissions. It sends credentials only to `api.kaggle.com`. Public profile data comes from the website endpoints `GetProfile`, `GetUserActivity`, `GetUserRankingHistory`, and `ListSearchContent`. These endpoints can change, and private results may be missing. The script makes no competition submissions and keeps reports local.
+The script uses the [Kaggle API](https://github.com/Kaggle/kaggle-cli/blob/main/docs/competitions.md) to read account competitions and submissions. It sends credentials only to `api.kaggle.com`. Public profile data comes from the website endpoints `GetProfile`, `GetUserActivity`, `GetUserRankingHistory`, `ListSearchContent`, and `GetLeaderboard`. These endpoints can change, and private results may be missing. The script makes no competition submissions and keeps reports local.
 
 ## Test and build
 
