@@ -275,7 +275,10 @@ class WrappedTests(unittest.TestCase):
                   "title": "</script><script>bad()</script>"}
         with tempfile.TemporaryDirectory() as directory:
             html, data = wrapped.write_report(report, Path(directory))
-            self.assertNotIn(report["title"], html.read_text(encoding="utf-8"))
+            markup = html.read_text(encoding="utf-8")
+            self.assertNotIn(report["title"], markup)
+            self.assertIn('href="https://t.me/pseudolabeling"', markup)
+            self.assertLess(markup.index('id="community"'), markup.index('id="user"'))
             self.assertEqual(json.loads(data.read_text(encoding="utf-8")), report)
 
     def test_creator_link_is_separate_from_report_owner(self):

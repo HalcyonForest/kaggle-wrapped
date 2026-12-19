@@ -235,7 +235,11 @@
     text('Kaggle',57,101,61,197,'bold');
     text('Wrapped',268,101,62,241,'italic',ink,'left','Georgia, serif');
     text(year,527,100,42,121,'normal',ink,'left',mono);
-    text('@'+d.username,1020,98,32,350,'bold',ink,'right');
+    const community = document.querySelector('#community a').textContent;
+    text(community,1020,62,26,252,'bold',ink,'right');
+    const linkWidth = Math.min(252, g.measureText(community).width);
+    text(document.getElementById('community-label').textContent+' ·',1012-linkWidth,62,22,360-linkWidth,'normal',muted,'right');
+    text('@'+d.username,1020,108,32,350,'bold',ink,'right');
     box(60,139,960,2);
     if (twin) {
       twinCard(g, box, text, t, ru, mono);

@@ -95,6 +95,10 @@ All dates use UTC. The report covers January 1 through December 31 of the select
 
 For example, if you submitted to the same competition on December 31, 2025 and January 1, 2026, only the January submission counts toward your 2026 streak. If the competition ends in 2027, your personal entry counts in 2026 and the finish belongs to 2027.
 
+## Community credit
+
+Every PNG card and HTML report credits the [Pseudolabeling community](https://t.me/pseudolabeling), where Kaggle Wrapped originated. The link above the Kaggle username belongs to the project community. Generating a report makes no requests to Telegram.
+
 ## Personal submissions and visits
 
 To include personal entries, submission dates by competition, and successful attempts, run the script on your own device without `--user`. You can [create a token in Kaggle settings](https://www.kaggle.com/settings). The script supports these credential sources.
@@ -128,4 +132,4 @@ python3 build_single.py
 
 ---
 
-<sub>Thanks to <a href="https://github.com/I8dNLo">@I8dNLo</a> for the deadline markers and current rank percentage in <a href="https://github.com/HalcyonForest/kaggle-wrapped/pull/1">PR #1</a>.</sub>
+<sub>Thanks to <a href="https://github.com/I8dNLo">@I8dNLo</a> for the deadline markers and current rank percentage in <a href="https://github.com/HalcyonForest/kaggle-wrapped/pull/1">PR #1</a> and the Pseudolabeling community credit in <a href="https://github.com/HalcyonForest/kaggle-wrapped/pull/2">PR #2</a>.</sub>
