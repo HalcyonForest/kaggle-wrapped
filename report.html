@@ -29,7 +29,8 @@ button[aria-pressed=true],#download-png{color:var(--paper);background:var(--ink)
 #download-png,#download-twin{border:1px solid var(--ink)}
 #twin{border-top:1px solid var(--ink);padding:24px 0}
 #twin .row{flex-wrap:wrap}
-#twin-note{margin:12px 0 18px}
+#twin-note{margin:12px 0 10px}
+#twin-info{margin-bottom:18px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-line}
 #twin-link{overflow-wrap:anywhere}
 #twin-preview canvas{display:block;width:min(100%,520px);height:auto;margin:auto;border:1px solid var(--rule)}
 button:hover,#download-png:hover{color:var(--paper);background:var(--moss)}
@@ -159,6 +160,7 @@ td,th{padding:8px 3px;overflow-wrap:anywhere}
   <div class="row"><h2><span id="twin-label"></span> <a id="twin-link"></a></h2>
     <button id="download-twin"></button></div>
   <p id="twin-note"></p>
+  <p id="twin-info"></p>
   <div id="twin-preview"></div>
 </section>
 <details id="details"><summary id="summary"></summary>
@@ -189,6 +191,25 @@ const dayIndex = day => Math.round((Date.parse(day)-jan)/daily);
 const dayName = i => new Date(jan + i*daily).toISOString().slice(0,10);
 const own = d.mode === 'account';
 const r = d.ranking;
+function twinDetails(m, ru) {
+  if (!m.profiles) return [];
+  const [you, twin] = m.profiles;
+  const affiliation = [twin.occupation, twin.organization].filter(Boolean).join(' · ');
+  const geo = [];
+  if (you.country && twin.country) {
+    geo.push(you.country === twin.country ? (ru?'Оба из ':'Both in ')+twin.country :
+      you.country+' → '+twin.country);
+  } else if (twin.country) geo.push(twin.country);
+  if (m.distance) {
+    const {basis,km} = m.distance;
+    const label = basis === 'capitals' ? (ru?'между столицами':'between capitals') :
+                                       (ru?'между городами':'between cities');
+    geo.push(km===0 ? (ru?'Один город':'Same city') :
+      '≈ '+km.toLocaleString(ru?'ru-RU':'en-US')+(ru?' км ':' km ')+label);
+  }
+  const joined = twin.joined ? (ru?'На Kaggle с ':'On Kaggle since ')+twin.joined : '';
+  return [affiliation, geo.join('  ·  '), joined].filter(Boolean);
+}
 function profileRank(ru, showTotal=false) {
   if (!r.top_percent) return '';
   const pct = r.top_percent < 0.01 ? '<0.01' : r.top_percent.toFixed(2);
@@ -261,6 +282,10 @@ function render(lang) {
       put('download-twin', t('Скачать PNG','Download Twin PNG'));
       put('twin-link','@'+m.username);
       $('twin-link').href = 'https://www.kaggle.com/'+encodeURIComponent(m.username);
+      const details = twinDetails(m, ru);
+      if (m.ahead) details.push(t('Финишировали выше соперника','Higher finishes in shared competitions')+
+        ' · @'+d.username+' '+m.ahead[0]+' – '+m.ahead[1]+' @'+m.username);
+      put('twin-info', details.join('\n'));
       put('twin-note', t('Общих соревнований '+m.shared+'. Сравнили профилей '+m.candidates+'. ',
         'Shared competitions '+m.shared+'. Profiles compared '+m.candidates+'. ')+
         t('Выборка по доступным итоговым таблицам. ', 'Based on a sample of public leaderboards. ')+m.highlight.title+

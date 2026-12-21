@@ -12,6 +12,7 @@ from fractions import Fraction
 import gzip
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import zlib
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -195,7 +197,7 @@ def profile_results(user_id: int, *, deadline=None) -> list[dict]:
         if info.get("participantUserId") != user_id:
             raise KaggleError("Kaggle не подтвердил участника в результатах.")
         slug = row["slug"]
-        results[slug] = dict(slug=slug, title=row["title"], id=row["id"],
+        results[slug] = dict(slug=slug, title=row["title"], id=row["id"], team_id=info.get("teamId"),
                              deadline=utc_day(info["deadline"]), rank=info.get("teamRank") or None,
                              teams=info.get("teamCount"), medal=row.get("medal") if row.get("medal") in MEDALS else None,
                              category=info.get("hostSegment", "").removeprefix("HOST_SEGMENT_"))
@@ -377,12 +379,91 @@ def positive_rank(value):
     return value if type(value) is int and value > 0 else None
 
 
-def twin_board(contest, username, deadline):
+def place_data():
+    # Natural Earth, 1:10m Populated Places (simple). Bundled in the standalone file.
+    return (HERE / "assets" / "places.tsv").read_text(encoding="utf-8")
+
+
+def normalize_place(value):
+    return "".join(c for c in unicodedata.normalize("NFKD", value.casefold()) if c.isalnum())
+
+
+def profile_field(profile, key):
+    value = profile.get(key)
+    if not isinstance(value, str):
+        return None
+    value = " ".join(value.split())
+    if value.casefold() in {"", "-", "n/a", "none", "null", "nda", "private", "unknown", "not specified"}:
+        return None
+    return value[:120]
+
+
+def public_bio(profile):
+    """Only keep fields visible on the public profile. Affiliations are self-reported."""
+    joined = profile_field(profile, "userJoinDate")
+    return dict(country=None if profile.get("locationSharingOptOut") else profile_field(profile, "country"),
+                organization=profile_field(profile, "organization"),
+                occupation=profile_field(profile, "occupation"),
+                joined=int(joined[:4]) if joined and re.match(r"^\d{4}-", joined) else None)
+
+
+def twin_distance(profiles, bios):
+    """Compute locally from public place names. Never geocode a person or guess from a workplace."""
+    if not all(b["country"] for b in bios):
+        return None
+    try:
+        table = place_data()
+    except OSError:
+        return None
+    aliases = {"unitedstates": "us", "usa": "us", "uk": "gb", "russianfederation": "ru",
+               "turkiye": "tr", "republicofkorea": "kr", "vietnam": "vn"}
+    countries = [normalize_place(b["country"]) for b in bios]
+    cities = [normalize_place(profile_field(p, "city") or "") for p in profiles]
+    local, capitals = [set(), set()], [set(), set()]
+    for row in table.splitlines():
+        code, name, city, capital, lat, lon = row.split("\t")
+        for i, country in enumerate(countries):
+            if aliases.get(country, country) not in (code.lower(), normalize_place(name)):
+                continue
+            point = (float(lat), float(lon))
+            if cities[i] and cities[i] == normalize_place(city):
+                local[i].add(point)
+            if capital == "1":
+                capitals[i].add(point)
+    if all(len(points) == 1 for points in local):
+        basis, pair = "cities", local
+    elif all(len(points) == 1 for points in capitals) and capitals[0] != capitals[1]:
+        basis, pair = "capitals", capitals
+    else:
+        return None
+    (a, x), (b, y) = [map(math.radians, next(iter(points))) for points in pair]
+    hav = math.sin((b-a)/2)**2 + math.cos(a)*math.cos(b)*math.sin((y-x)/2)**2
+    km = 12742 * math.asin(math.sqrt(min(1, hav)))
+    return dict(basis=basis, km=int(round(km, -1)) if km >= 10 else round(km))
+
+
+def team_conflict(own_results, other_results, separate, end):
+    """Reject same-team finishes, including older seasons. Unverified equal ranks are ambiguous."""
+    for other in other_results:
+        slug = other["slug"]
+        own = own_results.get(slug)
+        if not own or other["deadline"] > end or own["deadline"] > end:
+            continue
+        if own.get("team_id") and other.get("team_id"):
+            if own["team_id"] == other["team_id"]:
+                return True
+        elif slug not in separate and positive_rank(own["rank"]) and own["rank"] == other["rank"]:
+            return True
+    return False
+
+
+def twin_board(contest, username, deadline, user_id=None):
     """Keep only final positions, public handles and teammates for one contest."""
     board = post("competitions.LeaderboardService/GetLeaderboard",
                  {"competitionId": contest["id"]}, deadline=deadline)
     ranks = {r["teamId"]: r for r in board["privateLeaderboard"] if positive_rank(r.get("rank"))}
     members = {}
+    owner = None
     for team in board["teams"]:
         team_id = team.get("teamId")
         if not team_id or team_id not in ranks:
@@ -390,8 +471,11 @@ def twin_board(contest, username, deadline):
         for member in team["teamMembers"]:
             handle = member.get("userName", "")
             if not member.get("progressionOptOut") and re.fullmatch(r"[a-zA-Z0-9_-]+", handle):
-                members[handle.casefold()] = team_id
-    owner = members.get(username.casefold())
+                uid = positive_rank(member.get("userId") or member.get("id"))
+                members[uid or handle.casefold()] = team_id
+                is_owner = uid == user_id if uid and user_id else handle.casefold() == username.casefold()
+                if is_owner:
+                    owner = team_id
     if not owner:
         raise KaggleError("Could not verify the participant on this leaderboard.")
     mates = {name for name, team in members.items() if team == owner}
@@ -416,7 +500,7 @@ def twin_shortlist(boards, medals):
         medal_gap = sum(abs(counts[m] - medals[m]) for m in MEDALS)
         return sum(delta for delta, _ in rows) + .28 * (len(boards) - len(rows)) + .15 * medal_gap
 
-    by_result = sorted(eligible, key=lambda u: (distance(u), u))
+    by_result = sorted(eligible, key=lambda u: (distance(u), str(u)))
     by_overlap = sorted(by_result, key=lambda u: -len(entrants[u]))
     return list(dict.fromkeys(by_overlap[:TWIN_PROFILES // 2] + by_result))[:TWIN_PROFILES]
 
@@ -427,11 +511,24 @@ def twin_similarity(left, right, ranks):
         return None
     medals = [{m: sum(r["medal"] == m for r in rows.values()) for m in MEDALS}
               for rows in (left, right)]
-    weight = 60
-    points = 60 * len(common) / len(left.keys() | right.keys())
+    weight = 45
+    points = 45 * len(common) / len(left.keys() | right.keys())
     if all(ranks):
-        weight += 25
-        points += 25 * min(ranks) / max(ranks)
+        weight += 20
+        points += 20 * min(ranks) / max(ranks)
+    # Square roots give extra resolution near the top of a large field.
+    closeness = []
+    ahead = [0, 0]
+    for slug in sorted(common):
+        a, b = left[slug]["rank"], right[slug]["rank"]
+        ahead[0] += a < b
+        ahead[1] += b < a
+        teams = positive_rank(left[slug].get("teams")) or positive_rank(right[slug].get("teams"))
+        if teams and max(a, b) <= teams:
+            closeness.append(1 - abs(math.sqrt(a / teams) - math.sqrt(b / teams)))
+    if closeness:
+        weight += 20
+        points += 20 * sum(closeness) / len(closeness)
     total = sum(sum(counts.values()) for counts in medals)
     if total:
         weight += 15
@@ -446,10 +543,10 @@ def twin_similarity(left, right, ranks):
     highlight = dict(title=left[slug]["title"], slug=slug, medal=common_medal(slug),
                      ranks=[left[slug]["rank"], right[slug]["rank"]])
     return dict(shared=len(common), score=points / weight, ranks=ranks, medals=medals,
-                finishes=[len(left), len(right)], highlight=highlight)
+                finishes=[len(left), len(right)], ahead=ahead, highlight=highlight)
 
 
-def find_twin(data, profile):
+def find_twin(data, profile, history_results=None):
     if profile.get("progressionOptOut"):
         return dict(status="unavailable", reason="opted_out")
     if data["finished"] is None:
@@ -457,6 +554,7 @@ def find_twin(data, profile):
     left = {r["slug"]: r for r in data["finished"] if positive_rank(r["rank"])}
     if len(left) < 2:
         return dict(status="unavailable", reason="too_few")
+    own_results = {r["slug"]: r for r in history_results or left.values()}
     start, end = data["start"], data["end"]
     current = end == datetime.now(timezone.utc).date().isoformat()
     ranking = data["ranking"]
@@ -466,12 +564,16 @@ def find_twin(data, profile):
     board_deadline = deadline - 95  # Reserve time for the shortlisted profiles.
 
     def fetch_board(contest):
-        return twin_board(contest, data["username"], board_deadline)
+        return contest["slug"], twin_board(contest, data["username"], board_deadline, profile["userId"])
 
-    def compare(name):
-        other = post("users.ProfileService/GetProfile", {"userName": name}, deadline=deadline)
-        if (other.get("progressionOptOut") or not other.get("userId") or
-                other["userId"] == profile["userId"] or other["userName"].casefold() != name):
+    def compare(key):
+        query = {"userId": key} if isinstance(key, int) else {"userName": key}
+        other = post("users.ProfileService/GetProfile", query, deadline=deadline)
+        handle = other.get("userName", "")
+        if (other.get("progressionOptOut") or not positive_rank(other.get("userId")) or
+                other["userId"] == profile["userId"] or not re.fullmatch(r"[a-zA-Z0-9_-]+", handle)
+                or handle.casefold() == data["username"].casefold()
+                or (other["userId"] if isinstance(key, int) else handle.casefold()) != key):
             return None
         uid = other["userId"]
         if current:
@@ -481,11 +583,14 @@ def find_twin(data, profile):
             history = post("users.RankingService/GetUserRankingHistory", {"userId": uid}, deadline=deadline)
             last = ranking_series(history.get("rankingPositions", []), start, end)["last"]
             other_rank = last and last["rank"]
-        right = {r["slug"]: r for r in profile_results(uid, deadline=deadline)
-                 if start <= r["deadline"] <= end and positive_rank(r["rank"])}
+        results = profile_results(uid, deadline=deadline)
+        separate = {slug for slug, (_, positions) in checked if key in positions}
+        if team_conflict(own_results, results, separate, end):
+            return None
+        right = {r["slug"]: r for r in results if start <= r["deadline"] <= end and positive_rank(r["rank"])}
         match = twin_similarity(left, right, [rank, positive_rank(other_rank)])
         if match:
-            return dict(username=other["userName"], **match)
+            return dict(username=handle, **match), other
         return None
 
     def batch(fn, items):
@@ -501,30 +606,41 @@ def find_twin(data, profile):
                     failures += 1
         return results, failures
 
-    boards, missed = batch(fetch_board, contests[:TWIN_BOARDS])
-    shortlist = twin_shortlist(boards, data["medal_counts"])
+    checked, missed = batch(fetch_board, contests[:TWIN_BOARDS])
+    shortlist = twin_shortlist([board for _, board in checked], data["medal_counts"])
     matches, errors = batch(compare, shortlist)
     if not matches:
         return dict(status="unavailable", reason="network" if missed or errors else "no_match")
-    best = min(matches, key=lambda r: (-r["score"], -r["shared"], r["username"].casefold()))
-    return dict(status="matched", candidates=len(matches), boards=len(boards), available=len(left),
-                attempted=len(shortlist), **best)
+    best, other = min(matches, key=lambda r: (-r[0]["score"], -r[0]["shared"], r[0]["username"].casefold()))
+    bios = [public_bio(p) for p in (profile, other)]
+    return dict(status="matched", candidates=len(matches), boards=len(checked), available=len(left),
+                attempted=len(shortlist), profiles=bios, distance=twin_distance([profile, other], bios), **best)
 
 
-def collect(username: str, auth: str, year: int, visits: int | None, language: str = "ru", *,
+def collect(username: str | int, auth: str, year: int, visits: int | None, language: str = "ru", *,
             twin=True, on_wrapped=None) -> dict:
-    if not auth:
-        username = re.sub(r"^https?://(?:www\.)?kaggle\.com/", "", username.strip(), flags=re.I)
-        username = username.rstrip("/").removeprefix("@")
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", username):
-        raise ValueError("Укажи ник Kaggle без адреса сайта. Use your Kaggle username.")
+    user_id = username if isinstance(username, int) else None
+    if user_id is not None:
+        if not positive_rank(user_id) or auth:
+            raise ValueError("Use a positive public Kaggle user ID.")
+    else:
+        if not auth:
+            username = re.sub(r"^https?://(?:www\.)?kaggle\.com/", "", username.strip(), flags=re.I)
+            username = username.rstrip("/").removeprefix("@")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", username):
+            raise ValueError("Укажи ник Kaggle без адреса сайта. Use your Kaggle username.")
     if not 2010 <= year <= datetime.now(timezone.utc).year:
         raise ValueError("Проверь год. Choose a year between 2010 and the current year.")
     start = f"{year}-01-01"
     end = min(f"{year}-12-31", datetime.now(timezone.utc).date().isoformat())
     warnings = []
     try:
-        profile = post("users.ProfileService/GetProfile", {"userName": username})
+        query = {"userId": user_id} if user_id else {"userName": username}
+        profile = post("users.ProfileService/GetProfile", query)
+        if user_id:
+            username = profile.get("userName", "")
+            if profile.get("userId") != user_id or not re.fullmatch(r"[A-Za-z0-9_-]+", username):
+                raise KaggleError("Could not verify the public Kaggle ID.")
         if not profile.get("userId") or profile.get("userName", "").casefold() != username.casefold():
             raise KaggleError("Не удалось подтвердить публичный профиль Kaggle.")
     except KaggleError as exc:
@@ -560,7 +676,7 @@ def collect(username: str, auth: str, year: int, visits: int | None, language: s
         on_wrapped(data)
     if twin:
         try:
-            data["twin"] = find_twin(data, profile)
+            data["twin"] = find_twin(data, profile, results)
         except TWIN_ERRORS:
             data["twin"] = dict(status="unavailable", reason="network")
     return data
@@ -693,6 +809,7 @@ def main():
     parser.add_argument("--wrapped-only", action="store_true", help="Skip Digital Twin and generate only Wrapped.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--user", help="публичный профиль, без чтения ключей и личной истории сабмитов")
+    source.add_argument("--user-id", type=int, help="Public numeric Kaggle user ID")
     source.add_argument("--from-json", type=Path, metavar="FILE", help="собрать отчёт офлайн из JSON Kaggle Wrapped")
     parser.add_argument("--history", type=Path, action="append", metavar="FILE",
                         help="файл истории Chrome, Firefox или Safari для подсчёта визитов. Можно несколько")
@@ -736,7 +853,8 @@ def main():
             html = save_wrapped(data)
         else:
             year = args.year or today.year
-            username, auth = (args.user, "") if args.user is not None else credentials()
+            public = args.user_id if args.user_id is not None else args.user
+            username, auth = (public, "") if public is not None else credentials()
             visits = None
             if args.history:
                 from visits import visit_days

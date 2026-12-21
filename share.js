@@ -172,7 +172,14 @@
     g.letterSpacing='-4px';
     text('@'+m.username,55,350,118,960,'bold');
     g.letterSpacing='0px';
+    const details = twinDetails(m,ru).slice(0,2);
+    details.forEach((line,i)=>text(fit(line,32,954),61,404+i*44,32,954,'normal',i?muted:ink));
+    g.save();
+    const scale=1-details.length*.105;
+    g.translate(0,780*(1-scale));
+    g.scale(1,scale);
     valley(g,box);
+    g.restore();
     box(60,795,960,2);
     const x = m.shared>=100 ? 296 : 233;
     text(m.shared,54,915,130,x-70,'bold');
@@ -192,8 +199,9 @@
       [t('Золото / Серебро / Бронза','Gold / Silver / Bronze'),m.medals.map(x=>[x.GOLD,x.SILVER,x.BRONZE].join(' / '))],
       [t('Место в этом турнире','Finish in that competition'),h.ranks.map(x=>'#'+x)]
     ];
+    if (m.ahead) rows.push([t('Финиши выше соперника','Finished ahead'),m.ahead]);
     rows.forEach(([key,values],i)=>{
-      const y=1080+i*55;
+      const y=m.ahead?1070+i*44:1080+i*55;
       g.font='bold 37px Arial, sans-serif';
       const room = cols[0]-90-g.measureText(values[0]).width;
       text(key,60,y,34,Math.min(445,room),'normal',muted);

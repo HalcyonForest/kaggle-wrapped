@@ -1,5 +1,7 @@
 """Package a readable, standalone Python file for attaching to a chat or agent."""
 
+import base64
+import gzip
 from pathlib import Path
 
 from kaggle_wrapped import report_template
@@ -10,6 +12,9 @@ HERE = Path(__file__).resolve().parent
 def build() -> str:
     source = (HERE / "kaggle_wrapped.py").read_text(encoding="utf-8")
     visits = (HERE / "visits.py").read_text(encoding="utf-8")
+    places = (HERE / "assets" / "places.tsv").read_bytes()
+    source = source.replace('(HERE / "assets" / "places.tsv").read_text(encoding="utf-8")',
+                            f'gzip.decompress(base64.b64decode({base64.b64encode(gzip.compress(places, mtime=0))!r})).decode("utf-8")')
     template = report_template()
     if '"""' in template or source.count("from visits import visit_days") != 1:
         raise ValueError("Check template quoting and the visit_days import before packaging.")

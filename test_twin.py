@@ -43,11 +43,77 @@ def results(uid, **kwargs):
 
 
 class TwinTest(unittest.TestCase):
+    def test_distance_is_local_and_privacy_aware(self):
+        def distance(pair):
+            return w.twin_distance(pair, list(map(w.public_bio, pair)))
+        a = dict(country="United States", city="New York", organization="NDA")
+        b = dict(country="United Kingdom", city="London", organization="Institute", occupation="Student")
+        self.assertIsNone(w.public_bio(a)["organization"])
+        self.assertEqual(w.public_bio(b)["organization"], "Institute")
+        self.assertEqual(distance([a, b]), {"basis": "cities", "km": 5570})
+        self.assertEqual(distance([a, dict(b, city="")])["basis"], "capitals")
+        self.assertIsNone(distance([a, dict(b, locationSharingOptOut=True)]))
+        self.assertIsNone(distance([a, dict(a, city="")]))
+        self.assertIsNone(distance([a, dict(b, country="")]))
+        self.assertEqual(distance([a, a]), {"basis": "cities", "km": 0})
+
+    def test_same_team_or_unverified_tie_outside_sample(self):
+        own = {"comp-9": finish(9, year=2019)}
+        other = [finish(9, year=2019)]
+        self.assertTrue(w.team_conflict(own, other, set(), "2020-12-31"))
+        self.assertFalse(w.team_conflict(own, other, {"comp-9"}, "2020-12-31"))
+        self.assertFalse(w.team_conflict(own, other, set(), "2018-12-31"))
+        own["comp-9"]["team_id"] = 7
+        other[0].update(team_id=7, rank=14)
+        self.assertTrue(w.team_conflict(own, other, set(), "2020-12-31"))
+        other[0].update(team_id=8, rank=10)
+        self.assertFalse(w.team_conflict(own, other, set(), "2020-12-31"))
+
+    @patch.object(w, "post", side_effect=anonymous)
+    def test_prior_teammate_cannot_win(self, post):
+        def history(uid, **kwargs):
+            return results(uid) + [finish(9, year=2019)]
+        with patch.object(w, "profile_results", side_effect=history):
+            data = w.collect("me", "", 2020, None)
+        self.assertEqual(len(data["finished"]), 3)
+        self.assertEqual(data["twin"]["reason"], "no_match")
+
+    def test_similar_percentiles_improve_match(self):
+        left = {"a": finish(1), "b": finish(2)}
+        close = {"a": finish(1, rank=11), "b": finish(2, rank=13)}
+        far = {"a": finish(1, rank=80), "b": finish(2, rank=90)}
+        self.assertGreater(w.twin_similarity(left, close, [5, 5])["score"],
+                           w.twin_similarity(left, far, [5, 5])["score"])
+
+    @patch.object(w, "profile_results", side_effect=results)
+    def test_id_lookup_and_identity_validation(self, profiles):
+        def by_id(method, body, auth="", **kwargs):
+            if method.endswith("GetLeaderboard"):
+                result = board(body["competitionId"])
+                for team in result["teams"]:
+                    for member in team["teamMembers"]:
+                        member["userId"] = {"ME":1,"Best":2,"hidden":3,"mate":4,"once":5}[member["userName"]]
+                return result
+            if method.endswith("GetProfile"):
+                self.assertIn("userId", body)
+                uid = body["userId"]
+                return dict(userId=uid, userName={1:"me", 2:"renamed"}[uid])
+            return anonymous(method, body, auth, **kwargs)
+        with patch.object(w, "post", side_effect=by_id):
+            data = w.collect(1, "", 2020, None)
+        self.assertEqual(data["username"], "me")
+        self.assertEqual(data["twin"]["username"], "renamed")
+        with patch.object(w, "post", return_value={"userId":99,"userName":"wrong"}):
+            with self.assertRaises(w.KaggleError):
+                w.collect(1, "", 2020, None)
+
     def test_scoring_and_highlight(self):
         left = {"a": finish(1, "GOLD"), "b": finish(2, "BRONZE")}
         right = {"a": finish(1, "GOLD", 20), "b": finish(2), "c": finish(3, "SILVER")}
         match = w.twin_similarity(left, right, [10, 20])
-        self.assertAlmostEqual(match["score"], .60 * 2/3 + .25/2 + .15/2)
+        level = 1 - (.2**.5 - .1**.5) / 2
+        self.assertAlmostEqual(match["score"], .45 * 2/3 + .20/2 + .15/2 + .20*level)
+        self.assertEqual(match["ahead"], [1, 0])
         self.assertEqual(match["highlight"]["medal"], "GOLD")
         self.assertEqual(match["highlight"]["ranks"], [10, 20])
         self.assertIsNone(w.twin_similarity(left, {"a": finish(1)}, [10, 10]))
@@ -55,8 +121,8 @@ class TwinTest(unittest.TestCase):
     def test_unranked_and_no_medals(self):
         left = {"a": finish(1), "b": finish(2)}
         right = {**left, "c": finish(3)}
-        self.assertAlmostEqual(w.twin_similarity(left, right, [None, 42])["score"], 2/3)
-        self.assertAlmostEqual(w.twin_similarity(left, right, [5, 5])["score"], (60*2/3+25)/85)
+        self.assertAlmostEqual(w.twin_similarity(left, right, [None, 42])["score"], 50/65)
+        self.assertAlmostEqual(w.twin_similarity(left, right, [5, 5])["score"], 70/85)
 
     def test_insufficient_data_never_requests_boards(self):
         with patch.object(w, "post", side_effect=AssertionError):

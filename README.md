@@ -46,11 +46,14 @@ If your agent cannot open GitHub, attach the standalone script to your message. 
 
 Codex users working in the full repository can simply ask for a Kaggle Wrapped. The included project skill selects the Sparse Signal renderer automatically. The standalone script works without any installed skill.
 
-Use Python 3.10 or later. No extra packages are required. Download the standalone script above or open the extracted source folder. If you use the source files, keep `report.html`, `share.js`, and `visits.py` alongside `kaggle_wrapped.py`.
+Use Python 3.10 or later. No extra packages are required. Download the standalone script above or open the extracted source folder. If you use the source files, keep `report.html`, `share.js`, `visits.py` and the `assets/` folder alongside `kaggle_wrapped.py`.
 
 ```bash
 # Public profile. No credentials required.
 python3 kaggle_wrapped.py --user YOUR_HANDLE --year 2026 --lang en --png
+
+# A numeric Kaggle user ID also works without credentials.
+python3 kaggle_wrapped.py --user-id YOUR_NUMERIC_ID --year 2026 --lang en --png
 
 # Faster option for just the year in review.
 python3 kaggle_wrapped.py --user YOUR_HANDLE --year 2026 --lang en --png --wrapped-only
@@ -72,11 +75,27 @@ With `--png`, Chrome or Chromium saves `YOUR_HANDLE-2026-public.png` and, on a m
 
 The default live command saves Wrapped first, then looks for a competitor with similar results and updates the same HTML and JSON files. Allow a few minutes on slow connections. It uses public profile data in both public and account modes.
 
-1. Find people on up to 16 final leaderboards from your ranked finishes in the selected UTC period. Prioritize medal finishes. Exclude yourself, teammates identified on those boards, and people who opted out of progression.
-2. Shortlist up to 12 people with at least two shared competitions. Some slots favor the most overlap, others favor similar finishing positions and medals.
-3. Compare each shortlisted profile's full set of available ranked finishes for that period. The score uses shared competitions divided by the union (60%), the ratio of the better rank to the worse rank (25%), and medal similarity by color (15%). Medal similarity is twice the matching medal count divided by both medal totals. Missing ranks and empty medal totals remove the respective term and the remaining weights are rescaled.
+1. Search up to 16 final leaderboards, starting with medal finishes in the selected UTC period. Identify people by Kaggle user ID when available, with a handle fallback. Exclude yourself, teammates on those boards and users who opted out of progression.
+2. Shortlist up to 12 people with at least two shared competitions. Some slots favor overlap, others favor similar finishing positions and medals.
+3. Check public competition histories through the end of the report, including earlier seasons, for signs of a shared team. A shared team ID rules out a candidate. If the team IDs are missing and both profiles show the same final rank, the candidate is also excluded unless the leaderboard confirms separate teams. This can exclude a genuine tie. Hidden or unranked entries may leave a teammate undetected.
+4. Score the remaining candidates using only ranked finishes within the requested period. Country, organization and occupation have no effect on the score.
 
-Ranks use the current profile header for a live year and the last recorded Competitions rank within a past year. The card shows the closest match in the sample and the number of profiles compared. Results can change as Kaggle updates or if requests fail. Teammates from unchecked competitions may appear.
+| Weight | Similarity |
+| --- | --- |
+| 45% | Shared competitions divided by the union of both sets |
+| 20% | Ratio of the better global rank to the worse rank |
+| 20% | Average closeness of finishes on shared leaderboards. Take the square root of each rank divided by field size, then subtract the absolute gap from one. This gives more weight to differences near the top. |
+| 15% | Twice the number of matching medals by color divided by both medal totals |
+
+The remaining weights are rescaled when ranks, valid field sizes or medals are missing. Ranks use the current profile header for a live year and the last recorded Competitions rank within a past year. The card reports the closest match in this sample. Results may change as Kaggle updates or if requests fail. **Finished ahead** counts the shared competitions where each person placed higher. Ties count for neither person.
+
+### Public profile details
+
+The Twin card can show the matched person's self-reported country, occupation, organization or year of joining Kaggle. An organization can be a school or affiliation. It does not establish employment. These fields describe today's public profiles, including on past-year reports. The JSON includes public details for the two matched profiles.
+
+When each profile lists a country and an unambiguous city, the script can estimate the great-circle distance between the two city centers. If city names are missing or ambiguous and both countries have distinct, unambiguous capitals, it labels the estimate as **between capitals**. Missing or hidden countries leave the distance blank. The script never infers location from work or school. It keeps city names and coordinates out of the report and sends no geocoding requests.
+
+The standalone script bundles an offline index derived from [Natural Earth Populated Places, 1:10m](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/). The tab-separated file `assets/places.tsv` contains country code, country, city, capital flag, latitude and longitude for places with two-letter country codes. Coverage is incomplete.
 
 If there are too few results or the search fails, Wrapped is still available. Check `twin.status` and `twin.reason` in the JSON. An offline rebuild uses only the saved match. Older exports without a match produce just Wrapped. When rebuilding a saved match with `--wrapped-only` in the same folder, the script writes to a `wrapped-only/` subfolder to preserve the original. Use a fresh output directory to keep earlier runs separate.
 
